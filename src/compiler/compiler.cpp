@@ -287,6 +287,16 @@ namespace Syn::Compiler {
         std::vector<std::string> flags;
 
         flags.push_back("--iree-opt-const-expr-hoisting=false");
+        if (graph.find("complex<f64>") != std::string::npos) {
+            for (const Mln::Sdk::Backend &backend : backends) {
+                for (const auto &[key, value] : backend.flags) {
+                    if (key == "iree-input-demote-f64-to-f32" && value != "false" && value != "0")
+                        throw std::runtime_error(
+                            "complex<f64> requires '--iree-input-demote-f64-to-f32=false'");
+                }
+            }
+            flags.push_back("--iree-input-demote-f64-to-f32=false");
+        }
         if (!manifest_.tuning_spec.empty())
             flags.push_back("--iree-codegen-tuning-spec-path=" + manifest_.tuning_spec);
         std::map<std::string, std::string, std::less<>> global_backend_flags;

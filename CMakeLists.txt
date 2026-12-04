@@ -122,6 +122,18 @@ endif()
 
 if(SYN_BUILD_TESTS)
     enable_testing()
+    if(SYN_BUILD_COMPILER)
+        find_program(SYN_IREE_DUMP_MODULE NAMES iree-dump-module
+            HINTS "${CMAKE_BINARY_DIR}")
+        if(EXISTS "${SYN_IREE_DUMP_MODULE}")
+            add_test(NAME mln_ops_complex_dtype COMMAND ${CMAKE_COMMAND}
+                -Ddump=${SYN_IREE_DUMP_MODULE}
+                -Dcompile=$<TARGET_FILE:mln_ops_test>
+                -Dvmfb=${CMAKE_BINARY_DIR}/src/compiler/test-ops.vmfb
+                -Ddevices=${CMAKE_BINARY_DIR}/src/compiler/test-ops.devices
+                -P ${CMAKE_SOURCE_DIR}/tests/compiler/complex_dtype.cmake)
+        endif()
+    endif()
     add_executable(synps-tests
         tests/main.cpp
         tests/build_graph.cpp
