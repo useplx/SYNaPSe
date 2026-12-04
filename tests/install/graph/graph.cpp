@@ -4,7 +4,7 @@
 class Double final : public Mln::Sdk::Module {
     public:
         Double() { name = "model"; }
-        std::vector<Mln::Sdk::Tensor> graph(std::span<const Mln::Sdk::Tensor> inputs) override {
+        std::vector<Mln::Sdk::Tensor> forward(std::span<const Mln::Sdk::Tensor> inputs) override {
             return {operations.insert<Mln::Sdk::Functional::Add>(inputs[0], inputs[0])};
         }
         std::vector<std::vector<Mln::Sdk::Tensor>> specializations() const override {

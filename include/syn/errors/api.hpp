@@ -60,6 +60,13 @@ namespace Syn::Compiler::Errors::Api {
             "policy '{}' uses removed field 'volatilized'; use scheme volatile for host weight "
             "residency or optimization_barrier for graph optimization"};
     }
+    namespace Policy::Loading::Prefetch {
+        namespace Requires {
+            inline constexpr Mln::Error Evictable{
+                Mln::Range::Compiler + 621,
+                "policy '{}' enables loading prefetch but is resident"};
+        }
+    }
     namespace Hook {
         inline constexpr Mln::Error Unknown{Mln::Range::Compiler + 630,
                                             "hook export '{}' was not resolved"};

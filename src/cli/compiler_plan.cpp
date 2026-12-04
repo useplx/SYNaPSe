@@ -233,6 +233,14 @@ namespace Syn::Compiler {
         Value::Table plan;
         plan.emplace("version", Value(int64_t{1}));
 
+        if (const Value *target = section(resolution.root().project.document(), "target")) {
+            if (const Value *platform = target->find("platform")) {
+                if (platform->string().empty())
+                    throw std::invalid_argument("target.platform must not be empty");
+                plan.emplace("platform", *platform);
+            }
+        }
+
         Value::Array plugins;
         for (const std::filesystem::path &plugin : artifacts.plugins) {
             Value::Table entry;
@@ -383,6 +391,10 @@ namespace Syn::Compiler {
 
     void Plan::validate(const Config::Value &plan) {
         const Value::Table &root = plan.table();
+
+        if (const auto platform = root.find("platform");
+            platform != root.end() && platform->second.string().empty())
+            throw std::invalid_argument("compiler plan platform must not be empty");
 
         const auto entrypoints = root.find("entrypoints");
         if (entrypoints == root.end() || entrypoints->second.array().empty())

@@ -51,14 +51,14 @@ int main() {
     const std::string source_path = base.string() + ".safetensors";
     const std::string archive_path = base.string() + ".irpa";
     const std::string shards_path = base.string() + "-shards";
-    Weight::write_binary_file(source_path, source);
+    Format::write_binary_file(source_path, source);
 
     try {
-        const std::vector<Weight::Descriptor> descriptors = {
+        const std::vector<Format::Descriptor> descriptors = {
             {"used", "F32", "F32", {4}, 16},
             {"unused", "F32", "F32", {4}, 16},
         };
-        const std::vector<Weight::Descriptor> requirements = {
+        const std::vector<Format::Descriptor> requirements = {
             {"used", "F32", {}, {4}, 0},
         };
         const auto no_codec = [](std::string_view) -> Mln::Sdk::Codec & {
@@ -82,7 +82,7 @@ int main() {
             converted.statistics.converted_parameters != 0)
             throw std::runtime_error("metricas da conversao mapeada incorretas");
 
-        Weight::write_binary_file(archive_path, converted.data);
+        Format::write_binary_file(archive_path, converted.data);
         const auto archived = Syn::Compiler::Weight::read(archive_path);
         if (archived.size() != 1 || archived.front().name != "used" ||
             archived.front().residency != Mln::Weight::Residency::Volatile)
@@ -94,13 +94,24 @@ int main() {
         if (loading_override.descriptors.front().residency != Mln::Weight::Residency::Retained)
             throw std::runtime_error("loading policy did not override legacy scheme residency");
 
+        const std::vector<Format::Descriptor> reverse_requirements = {
+            {"unused", "F32", {}, {4}, 0},
+            {"used", "F32", {}, {4}, 0},
+        };
+        const auto execution_order = Syn::Compiler::Weight::Conversion::convert(
+            source_path, descriptors, reverse_requirements, no_codec, volatile_scheme);
+        if (execution_order.descriptors.size() != 2 ||
+            execution_order.descriptors[0].name != "unused" ||
+            execution_order.descriptors[1].name != "used")
+            throw std::runtime_error("parameter archive ignored graph execution order");
+
         std::filesystem::create_directory(shards_path);
         const float used_values[4] = {1, 2, 3, 4};
         const float unused_values[4] = {5, 6, 7, 8};
         const auto used_shard = make_safetensors("used", used_values);
         const auto unused_shard = make_safetensors("unused", unused_values);
-        Weight::write_binary_file(shards_path + "/model-00001-of-00002.safetensors", used_shard);
-        Weight::write_binary_file(shards_path + "/model-00002-of-00002.safetensors", unused_shard);
+        Format::write_binary_file(shards_path + "/model-00001-of-00002.safetensors", used_shard);
+        Format::write_binary_file(shards_path + "/model-00002-of-00002.safetensors", unused_shard);
 
         const auto sharded_descriptors = Syn::Compiler::Weight::read(shards_path);
         if (sharded_descriptors.size() != 2)

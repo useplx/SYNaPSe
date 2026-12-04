@@ -224,7 +224,8 @@ sources = ["orchestration.cpp"]
 [policies."model"]
 dtype = "f16"
 [policies."model".loading]
-mode = "streamed"
+mode = "cached"
+prefetch = true
 )toml";
     }
     const auto resolution = Syn::Package::Resolver({root / "cache"}).resolve(root / "synps.toml");
@@ -233,8 +234,11 @@ mode = "streamed"
     const auto plan = Syn::Compiler::Plan::full(resolution, artifacts);
     Syn::Testing::require(
         plan.require("policies").require("model").require("loading").require("mode").string() ==
-            "streamed",
+            "cached",
         "loading policy was lost from resolved plan");
+    Syn::Testing::require(
+        plan.require("policies").require("model").require("loading").require("prefetch").boolean(),
+        "loading prefetch policy was lost from resolved plan");
 }
 
 SYNPS_TEST(root_selects_dependency_entrypoint_without_repeating_physical_bindings) {

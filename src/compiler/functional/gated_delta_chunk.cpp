@@ -210,17 +210,20 @@ namespace Syn::Compiler::Functional {
 
     Mln::Sdk::Tensor expand_gated_delta_chunk(Mln::Sdk::Operations &operations,
                                               const Mln::Sdk::Functional::GatedDeltaRule &node,
-                                              Mln::Sdk::Tensor query, Mln::Sdk::Tensor key) {
-        constexpr int64_t ChunkSize = 64;
+                                              Mln::Sdk::Tensor query, Mln::Sdk::Tensor key,
+                                              int64_t chunk_size) {
         const int64_t tokens = node.query.shape[0];
+        // The chunk is a scheduling/memory choice: every chunk carries the exact
+        // recurrent state into the next one, preserving the operation equations.
+        chunk_size = std::clamp<int64_t>(chunk_size, 1, tokens);
         const int64_t heads = node.query.shape[1];
         const int64_t channels = node.query.shape[2];
         const int64_t state_elements = heads * channels * channels;
 
         Mln::Sdk::Tensor state = node.initial_state;
         Mln::Sdk::Tensor outputs;
-        for (int64_t begin = 0; begin < tokens; begin += ChunkSize) {
-            const int64_t end = std::min(begin + ChunkSize, tokens);
+        for (int64_t begin = 0; begin < tokens; begin += chunk_size) {
+            const int64_t end = std::min(begin + chunk_size, tokens);
             const int64_t count = end - begin;
             Mln::Sdk::Tensor chunk_query =
                 slice(operations, query, {begin, 0, 0}, {end, heads, channels});

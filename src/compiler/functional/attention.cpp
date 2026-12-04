@@ -23,17 +23,26 @@ namespace Syn::Compiler::Functional {
             Mln::Sdk::Operations &operations = ctx.expansion_container();
             operations.set_policy_path(attention.policy_path);
 
+            const Mln::DType dtype = attention.query.dtype.value_or(*police.dtype);
+            const Mln::DType accumulation_dtype =
+                ctx.accumulation_dtype(attention).value_or(dtype);
+
             std::vector<std::int64_t> permutation(attention.key.shape.size());
             std::iota(permutation.begin(), permutation.end(), 0);
             std::swap(permutation[permutation.size() - 2], permutation.back());
 
+            Mln::Sdk::Tensor query = attention.query;
             Mln::Sdk::Tensor key =
                 operations.insert<F::Transpose>(attention.key, std::move(permutation));
-            Mln::Sdk::Tensor scores = operations.insert<F::MatMul>(attention.query, std::move(key));
+            if (accumulation_dtype != dtype) {
+                query = operations.insert<F::Convert>(std::move(query), accumulation_dtype);
+                key = operations.insert<F::Convert>(std::move(key), accumulation_dtype);
+            }
+            Mln::Sdk::Tensor scores =
+                operations.insert<F::MatMul>(std::move(query), std::move(key));
 
-            const Mln::DType dtype = attention.query.dtype.value_or(*police.dtype);
             Mln::Sdk::Tensor scale = operations.insert<F::Const>(
-                Mln::Sdk::Weight{"", {}, attention.scale}, false, dtype);
+                Mln::Sdk::Weight{"", {}, attention.scale}, false, accumulation_dtype);
             scale = operations.insert<F::Broadcast>(std::move(scale), scores.shape,
                                                     std::vector<std::int64_t>{}, scores);
             scores = operations.insert<F::Multiply>(std::move(scores), std::move(scale));
@@ -49,6 +58,8 @@ namespace Syn::Compiler::Functional {
                 }
                 Mln::Sdk::Tensor mask = operations.insert<F::Broadcast>(
                     *attention.mask, scores.shape, std::move(dimensions), scores);
+                if (accumulation_dtype != dtype)
+                    mask = operations.insert<F::Convert>(std::move(mask), accumulation_dtype);
                 scores = operations.insert<F::Add>(std::move(scores), std::move(mask));
             }
 

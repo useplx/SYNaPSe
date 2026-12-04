@@ -93,7 +93,6 @@ namespace Syn::Toolchain {
                     requirements.position_independent = true;
                     requirements.mln_sdk_core = true;
                     requirements.defines = {"MLN_NATIVE_BUILD"};
-                    requirements.required_symbols = {"mln_native_module"};
                 } else if (output == Output::StaticLibrary)
                     requirements.position_independent = true;
                 break;

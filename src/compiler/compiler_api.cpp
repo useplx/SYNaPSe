@@ -14,6 +14,9 @@
 #include "syn/package.hpp"
 #include "syn/package_registry.hpp"
 #include "syn/weights_pack.hpp"
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+#include "pinf_artifact.hpp"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -276,8 +279,15 @@ namespace {
                 police.loading = choice<Syn::Compiler::LoadingMode>(
                     loading.at("mode").string(),
                     {{"resident", Syn::Compiler::LoadingMode::Resident},
-                     {"streamed", Syn::Compiler::LoadingMode::Streamed}},
+                     {"streamed", Syn::Compiler::LoadingMode::Streamed},
+                     {"cached", Syn::Compiler::LoadingMode::Cached}},
                     "policy loading mode");
+                police.prefetch = loading.contains("prefetch") && !loading.at("prefetch").null()
+                                      ? loading.at("prefetch").boolean()
+                                      : false;
+                if (police.prefetch.value_or(false) &&
+                    police.loading == Syn::Compiler::LoadingMode::Resident)
+                    raise(Errors::Api::Policy::Loading::Prefetch::Requires::Evictable, path);
             }
             if (value.contains("schemes"))
                 for (const Value &item : value.at("schemes").array())
@@ -414,6 +424,8 @@ namespace {
 
     Mln::Artifact::Plan artifact_plan(const Value &root) {
         Mln::Artifact::Plan artifacts;
+        if (root.contains("platform"))
+            artifacts.platform = root.at("platform").string();
         for (const Value &value : root.at("modules").array()) {
             const Mln::Artifact::Runtime runtime =
                 choice<Mln::Artifact::Runtime>(value.at("runtime").string(),
@@ -488,15 +500,32 @@ namespace {
                 builder.add(Mln::Package::Section::Type::Parameters, std::string(section.name),
                             section.bytes);
         }
+        std::vector<std::vector<uint8_t>> native_plugin_bytes;
         for (const Mln::Artifact::Module &module : artifacts.modules) {
             const Mln::Package::Section::Type type =
                 module.runtime == Mln::Artifact::Runtime::Wasm ? Mln::Package::Section::Type::Wasm
                 : module.runtime == Mln::Artifact::Runtime::Driver
                     ? Mln::Package::Section::Type::Driver
                     : Mln::Package::Section::Type::Native;
-            builder.add(type, module.artifact.name,
-                        Mln::Weight::read_binary_file(module.artifact.path));
+            auto bytes = Mln::Weight::read_binary_file(module.artifact.path);
+            if (module.runtime == Mln::Artifact::Runtime::Native) {
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+                native_plugin_bytes.push_back(bytes);
+#else
+                builder.add(type, module.artifact.name, std::move(bytes));
+#endif
+                continue;
+            }
+            builder.add(type, module.artifact.name, std::move(bytes));
         }
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+        std::vector<std::span<const uint8_t>> native_plugins;
+        for (const auto& bytes : native_plugin_bytes) native_plugins.emplace_back(bytes);
+        auto plugins_pinf = Syn::Compiler::Pinf::package(native_plugins);
+        if (!plugins_pinf.empty())
+            builder.add(Mln::Package::Section::Type::Asset, "plugins.pinf",
+                        std::move(plugins_pinf));
+#endif
         for (const Mln::Artifact::File &asset : artifacts.assets)
             builder.add(Mln::Package::Section::Type::Asset, asset.name,
                         Mln::Weight::read_binary_file(asset.path));
@@ -534,12 +563,16 @@ namespace {
         const bool driver = std::ranges::any_of(artifacts.modules, [](const auto &module) {
             return module.runtime == Mln::Artifact::Runtime::Driver;
         });
+        const std::string platform = artifacts.platform.empty()
+                                         ? (native || driver ? Mln::current_platform()
+                                                            : std::string{})
+                                         : artifacts.platform;
         builder.add(Mln::Package::Section::Type::Requirements, "runtime",
                     Mln::encode_requirements({
                         .runtime_abi = 1,
                         .native_abi = native ? Mln::Sdk::Native::ABI_VERSION : 0,
                         .driver_abi = driver ? Mln::Sdk::Driver::AbiVersion : 0,
-                        .platform = (native || driver) ? Mln::current_platform() : std::string{},
+                        .platform = platform,
                     }));
         builder.write(output_path);
         return 0;

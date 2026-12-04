@@ -9,7 +9,7 @@
 #include <vector>
 
 namespace Syn::Compiler {
-    enum class LoadingMode { Resident, Streamed };
+    enum class LoadingMode { Resident, Streamed, Cached };
 
     struct Police {
             std::vector<Mln::Sdk::Codec::Scheme> schemes;
@@ -19,5 +19,6 @@ namespace Syn::Compiler {
             std::optional<std::vector<std::string>> entrypoints;
             std::optional<bool> optimization_barrier;
             std::optional<LoadingMode> loading;
+            std::optional<bool> prefetch;
     };
 }

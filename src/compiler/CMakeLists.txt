@@ -163,9 +163,27 @@ target_link_libraries(syn_compiler PUBLIC
   mln_package
 )
 
+if(MLN_ENABLE_PINF_PLUGIN)
+  if(NOT TARGET pinf::pinf)
+    find_package(pinf CONFIG REQUIRED)
+  endif()
+  target_link_libraries(syn_compiler PUBLIC pinf::pinf)
+  target_compile_definitions(syn_compiler PUBLIC MLN_ENABLE_PINF_PLUGIN=1)
+endif()
+
 target_compile_features(syn_compiler PUBLIC cxx_std_23)
 
+set(PLEX_ROOT "${MLN_ROOT}/.." CACHE PATH "PLeX workspace source directory")
+set(PLEX_COMPATIBILITIES_ROOT "${PLEX_ROOT}/Compatibilities" CACHE PATH
+  "PLeX compatibility packages directory")
+set(PLEX_QUANTIZATIONS_ROOT "${PLEX_ROOT}/Quantizations" CACHE PATH
+  "PLeX Quantizations source tree")
+
 if(SYN_BUILD_TESTS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/compiler")
+  add_executable(syn_weights_pack_test
+    "${CMAKE_SOURCE_DIR}/tests/compiler/weights_pack_test.cpp")
+  target_link_libraries(syn_weights_pack_test PRIVATE syn_weights_pack)
+  add_test(NAME syn_weights_pack COMMAND syn_weights_pack_test)
   add_executable(syn_lowering_test "${CMAKE_SOURCE_DIR}/tests/compiler/lowering_test.cpp")
   target_link_libraries(syn_lowering_test PRIVATE syn_compiler)
   add_test(NAME syn_lowering COMMAND syn_lowering_test)
@@ -202,17 +220,17 @@ if(SYN_BUILD_TESTS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/compiler")
     set_tests_properties(syn_multi_device PROPERTIES TIMEOUT 30)
   endif()
   if(SYN_ENABLE_VULKAN AND
-     EXISTS "${MLN_ROOT}/../Compatibilities/Vulkan/src/vulkan.cpp" AND
-     EXISTS "${MLN_ROOT}/../Compatibilities/Adreno643/src/adreno.cpp" AND
-     EXISTS "${MLN_ROOT}/../Compatibilities/LLVM/src/llvm.cpp")
+     EXISTS "${PLEX_COMPATIBILITIES_ROOT}/Vulkan/src/vulkan.cpp" AND
+     EXISTS "${PLEX_COMPATIBILITIES_ROOT}/Adreno643/src/adreno.cpp" AND
+     EXISTS "${PLEX_COMPATIBILITIES_ROOT}/LLVM/src/llvm.cpp")
     add_executable(syn_delta_test "${CMAKE_SOURCE_DIR}/tests/compiler/delta_test.cpp"
-      "${MLN_ROOT}/../Compatibilities/Vulkan/src/vulkan.cpp"
-      "${MLN_ROOT}/../Compatibilities/Adreno643/src/adreno.cpp"
-      "${MLN_ROOT}/../Compatibilities/LLVM/src/llvm.cpp")
+      "${PLEX_COMPATIBILITIES_ROOT}/Vulkan/src/vulkan.cpp"
+      "${PLEX_COMPATIBILITIES_ROOT}/Adreno643/src/adreno.cpp"
+      "${PLEX_COMPATIBILITIES_ROOT}/LLVM/src/llvm.cpp")
     target_link_libraries(syn_delta_test PRIVATE syn_compiler)
     target_include_directories(syn_delta_test PRIVATE
-      "${MLN_ROOT}/../Quantizations/F32/include"
-      "${MLN_ROOT}/../Quantizations/.shared/include")
+      "${PLEX_ROOT}/Quantizations/F32/include"
+      "${PLEX_ROOT}/Quantizations/.shared/include")
     add_test(NAME syn_delta COMMAND syn_delta_test "${CMAKE_BINARY_DIR}/delta-validation")
     add_test(NAME syn_compatibility_selection COMMAND syn_delta_test --selection)
     set_tests_properties(syn_compatibility_selection PROPERTIES TIMEOUT 10)
@@ -222,9 +240,15 @@ if(SYN_BUILD_TESTS AND EXISTS "${CMAKE_SOURCE_DIR}/tests/compiler")
 target_link_libraries(mln_quant_test PRIVATE syn_compiler)
 target_compile_features(mln_quant_test PRIVATE cxx_std_23)
 
-set(PLEX_QUANTIZATIONS_ROOT "${MLN_ROOT}/../Quantizations" CACHE PATH
-    "Optional path to the PLeX Quantizations source tree")
 if(EXISTS "${PLEX_QUANTIZATIONS_ROOT}/tests/real_quant_graph_test.cpp")
+  add_executable(mln_mxfp4_test
+    "${PLEX_QUANTIZATIONS_ROOT}/tests/mxfp4_test.cpp")
+  target_include_directories(mln_mxfp4_test PRIVATE
+    "${PLEX_QUANTIZATIONS_ROOT}/.shared/include"
+    "${PLEX_QUANTIZATIONS_ROOT}/MXFP4/include")
+  target_link_libraries(mln_mxfp4_test PRIVATE syn_compiler)
+  target_compile_features(mln_mxfp4_test PRIVATE cxx_std_23)
+  add_test(NAME mln_mxfp4 COMMAND mln_mxfp4_test)
   add_executable(mln_real_quant_graph_test
     "${PLEX_QUANTIZATIONS_ROOT}/tests/real_quant_graph_test.cpp"
   )

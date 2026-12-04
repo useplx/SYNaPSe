@@ -8,10 +8,12 @@
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <span>
 #include <string>
 #include <string_view>
 
 namespace {
+    using Mln::Sdk::Tensor;
     std::string read(const std::filesystem::path &path) {
         std::ifstream stream(path);
         if (!stream)
@@ -53,6 +55,12 @@ namespace {
         public:
             explicit Add(std::string path) { name = std::move(path); }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
+
             Mln::Sdk::Tensor forward(Mln::Sdk::Tensor input) {
                 return operations.insert<Mln::Sdk::Functional::Add>(input, input);
             }
@@ -65,6 +73,12 @@ namespace {
                 modules.insert<Add>("cpu", "cpu");
                 modules.insert<Add>("gpu", "gpu");
                 modules.insert<Add>("npu", "npu");
+            }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
             }
 
             Mln::Sdk::Tensor forward(Mln::Sdk::Tensor input) {

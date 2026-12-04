@@ -6,6 +6,9 @@
 #include "syn/toolchain/abi.hpp"
 #include "syn/toolchain/sdk.hpp"
 #include "syn/toolchain/symbols.hpp"
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+#include <pinf/runtime.hpp>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -360,11 +363,79 @@ namespace Syn::Build {
             return "mln_package_" + symbol_identifier(exported);
         }
 
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+        std::string cpp_string(std::string_view value) {
+            std::string result = "\"";
+            for (const unsigned char character : value) {
+                if (character < 0x21 || character > 0x7e)
+                    throw std::runtime_error("PINF metadata fields must be printable ASCII");
+                if (character == '\\' || character == '"') result.push_back('\\');
+                result.push_back(static_cast<char>(character));
+            }
+            result.push_back('"');
+            return result;
+        }
+
+        void validate_native_pinf(const std::filesystem::path& path,
+                                  std::string_view identity,
+                                  std::string_view origin) {
+            std::ifstream input(path, std::ios::binary);
+            if (!input)
+                throw std::runtime_error("cannot inspect native PINF provider: " + path.string());
+            const std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(input), {});
+            const pinf::Artifact artifact = pinf::inspect(bytes);
+            if (artifact.kind != pinf::Kind::native || artifact.id != identity ||
+                artifact.contract != "org.useplx.myelin.native/1")
+                throw std::runtime_error(std::string(origin) +
+                    ": provider metadata does not match its declared PINF identity/interface");
+            const auto has_method = [&](std::string_view name, std::string_view signature) {
+                return std::ranges::any_of(artifact.exports, [&](const pinf::Method& method) {
+                    return method.name == name && method.signature == signature;
+                });
+            };
+            if (!has_method("invoke", "(bytes)->bytes") ||
+                !has_method("describe", "()->bytes"))
+                throw std::runtime_error(std::string(origin) +
+                    ": provider lacks the MyeLiN PINF bridge interface methods");
+        }
+#endif
+
         namespace Generated {
             struct Glue {
                     std::filesystem::path source;
             };
         } // namespace Generated
+
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+        std::filesystem::path generate_native_pinf_glue(
+            const Package::Resolved::Package &package,
+            const Config::Build::Package &build_package,
+            const std::filesystem::path &build_directory) {
+            const std::string identity = build_package.pinf_id.empty()
+                ? package.project.metadata().name + "." + build_package.name
+                : build_package.pinf_id;
+            const auto path = build_directory / ".synps" / "generated" /
+                (package.project.metadata().name + "-" + build_package.name + "-pinf.cpp");
+            std::filesystem::create_directories(path.parent_path());
+            const std::string contents =
+                "#include <mln/sdk/native/pinf.hpp>\n"
+                "namespace {\n"
+                "constexpr ::pinf::Metadata mln_pinf_metadata{" + cpp_string(identity) + ", " +
+                cpp_string(package.project.metadata().version) +
+                ", \"org.useplx.myelin.native/1\", \"native\", \"\"};\n"
+                "__attribute__((used, section(\".pinf\"), visibility(\"default\")))\n"
+                "extern const auto mln_pinf_descriptor = ::pinf::encode(\n"
+                "    mln_pinf_metadata, ::pinf::InterfaceTraits<MlnNativePlugin>::descriptors);\n"
+                "}\n"
+                "PINF_EXPORT_NATIVE(::Mln::Sdk::Native::Pinf::Bridge, "
+                "::pinf::InterfaceTraits<MlnNativePlugin>);\n";
+            std::ifstream existing(path);
+            const std::string previous((std::istreambuf_iterator<char>(existing)), {});
+            if (previous != contents)
+                std::ofstream(path) << contents;
+            return path;
+        }
+#endif
 
         Generated::Glue generate_package_glue(const Package::Resolved::Package &package,
                                               const Config::Build::Package &build_package,
@@ -567,6 +638,9 @@ namespace {
         std::vector<std::string> graph_implementations;
         std::vector<std::string> runtime_package_nodes;
         std::set<std::string> artifact_names;
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+        std::set<std::string> pinf_identities;
+#endif
         // O contrato do modulo Wasm vem dos entrypoints, nao do nome da
         // build_package nem da linguagem escolhida para compila-la.
         const auto public_exports = manifest_exports(resolution);
@@ -623,6 +697,19 @@ namespace {
                     request.sources.push_back(glue.source);
                     for (const std::string &exported : build_package.exports)
                         package_symbols.push_back(implementation_symbol(exported));
+                } else if (runtime == Toolchain::Runtime::Native &&
+                           output == Toolchain::Output::SharedLibrary) {
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+                    const std::string pinf_id = build_package.pinf_id.empty()
+                        ? name + "." + build_package.name
+                        : build_package.pinf_id;
+                    if (!pinf_identities.insert(pinf_id).second)
+                        Errors::at(Error::Artifact::Name::Conflict,
+                                   name + ".package." + package_name, pinf_id);
+                    if (build_package.language == "cpp")
+                        request.sources.push_back(generate_native_pinf_glue(
+                            package, build_package, options.build_directory));
+#endif
                 }
                 request.includes = include_paths(resolution, package, build_package,
                                                  build_package.extends.empty());
@@ -776,6 +863,15 @@ namespace {
                     if (runtime == Toolchain::Runtime::Iree)
                         for (const auto &header : Toolchain::Sdk::headers())
                             node.inputs.push_back(header);
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+                    if (runtime == Toolchain::Runtime::Native) {
+                        const std::filesystem::path pinf_headers =
+                            Toolchain::Sdk::pinf() / "pinf";
+                        if (std::filesystem::exists(pinf_headers) &&
+                            std::ranges::find(node.inputs, pinf_headers) == node.inputs.end())
+                            node.inputs.push_back(pinf_headers);
+                    }
+#endif
                     for (const std::filesystem::path &include : request.includes)
                         for (std::string_view api : {"mln", "syn"}) {
                             const std::filesystem::path headers = include / api;
@@ -811,6 +907,21 @@ namespace {
                 const std::string origin = name + ".package." + package_name;
                 std::vector<std::string> required =
                     Toolchain::Abi::requirements(runtime, output).required_symbols;
+                std::string pinf_id;
+                if (runtime == Toolchain::Runtime::Native &&
+                    output == Toolchain::Output::SharedLibrary) {
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+                    required.push_back("pinf_open");
+                    pinf_id = build_package.pinf_id.empty()
+                        ? name + "." + build_package.name
+                        : build_package.pinf_id;
+                    if (build_package.language == "cpp")
+                        required.push_back("mln_native_module");
+#else
+                    if (build_package.language == "cpp")
+                        required.push_back("mln_native_module");
+#endif
+                }
                 append_unique(required, package_symbols);
                 if (runtime == Toolchain::Runtime::Wasm) {
                     // Num modulo Wasm o que o package lista em `exports` sao
@@ -822,13 +933,16 @@ namespace {
                         manifest != public_exports.end())
                         append_unique(required, manifest->second);
                 }
-                node.action = [&driver, selection, request, required, origin] {
+                node.action = [&driver, selection, request, required, origin, pinf_id] {
                     driver.build(selection.toolchain, request);
                     // Ler o artefato e o que substitui confiar no compilador.
                     // Falhar aqui custa um build de build_package; deixar passar
                     // custa o empacotamento inteiro e um .mln que o Runtime
                     // rejeita ao carregar.
                     Toolchain::Symbols::require(request.artifact, required, origin);
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+                    if (!pinf_id.empty()) validate_native_pinf(request.artifact, pinf_id, origin);
+#endif
                 };
                 result.graph.add(std::move(node));
                 if (runtime == Toolchain::Runtime::Iree)

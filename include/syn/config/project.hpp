@@ -71,6 +71,7 @@ namespace Syn::Config {
                 std::vector<std::string> defines;
                 std::vector<std::filesystem::path> library_directories;
                 std::string artifact;
+                std::string pinf_id;
                 std::vector<std::string> exports;
                 std::vector<std::string> uses;
                 std::vector<std::string> extends;

@@ -17,6 +17,7 @@ namespace Syn::Toolchain {
 
         constexpr const char *SDK_WASM[] = {"src/sdk/session.cpp"};
         constexpr const char *SDK_HOST[] = {"src/sdk/audio/dsp.cpp"};
+        constexpr const char *SDK_PINF[] = {"src/sdk/native/pinf.cpp"};
         constexpr const char *SDK_NN[] = {
             "src/sdk/nn/linear.cpp",
             "src/sdk/nn/conv2d.cpp",
@@ -92,6 +93,14 @@ namespace Syn::Toolchain {
                     arguments.push_back((Myelin::root() / "include").string());
                     arguments.push_back("-I");
                     arguments.push_back(Sdk::compiler().string());
+                    if (request.runtime == Runtime::Native && !c_) {
+                        const auto pinf_include = Sdk::pinf();
+                        if (pinf_include.empty())
+                            Errors::raise(Error::Toolchain::Compiler::Missing,
+                                          "PINF headers (set PINF_ROOT)");
+                        arguments.push_back("-I");
+                        arguments.push_back(pinf_include.string());
+                    }
                     if (request.runtime == Runtime::Iree)
                         for (const auto &include : Sdk::ir()) {
                             arguments.push_back("-isystem");
@@ -104,7 +113,7 @@ namespace Syn::Toolchain {
 
                     for (const std::filesystem::path &source : request.sources)
                         arguments.push_back(source.string());
-                    if (abi.mln_sdk_core) {
+                    if (abi.mln_sdk_core && !c_) {
                         for (const char *source : SDK_CORE)
                             arguments.push_back((Myelin::root() / source).string());
                         for (const char *source : SDK_NN)
@@ -115,6 +124,11 @@ namespace Syn::Toolchain {
                         else
                             for (const char *source : SDK_HOST)
                                 arguments.push_back((Myelin::root() / source).string());
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+                        if (request.runtime == Runtime::Native)
+                            for (const char *source : SDK_PINF)
+                                arguments.push_back((Myelin::root() / source).string());
+#endif
                     }
 
                     for (const std::filesystem::path &directory : request.library_directories) {

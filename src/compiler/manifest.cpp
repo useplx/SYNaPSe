@@ -90,6 +90,8 @@ namespace Syn::Compiler {
                 target.optimization_barrier = source.optimization_barrier;
             if (source.loading)
                 target.loading = source.loading;
+            if (source.prefetch)
+                target.prefetch = source.prefetch;
         }
 
         void register_format(std::map<std::string, std::type_index> &types, Codec &format,

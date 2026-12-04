@@ -1,6 +1,7 @@
 #include "syn/toolchain/sdk.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <string_view>
 
 namespace Syn::Toolchain::Sdk {
@@ -26,6 +27,23 @@ namespace Syn::Toolchain::Sdk {
         const auto sdk = installed();
         return sdk.empty() ? std::filesystem::path(SYNPS_DEFAULT_ROOT) / "include"
                            : sdk / "synapse/include";
+    }
+
+    std::filesystem::path pinf() {
+        if (const char *configured = std::getenv("PINF_ROOT"); configured && *configured) {
+            const std::filesystem::path root(configured);
+            if (std::filesystem::is_directory(root / "include" / "pinf"))
+                return root / "include";
+            if (std::filesystem::is_directory(root / "pinf"))
+                return root;
+        }
+        const auto sdk = installed();
+        const std::filesystem::path root =
+            sdk.empty() ? std::filesystem::path(SYNPS_DEFAULT_PINF_ROOT)
+                        : sdk / "PluginInfrastructure";
+        if (std::filesystem::is_directory(root / "include" / "pinf"))
+            return root / "include";
+        return {};
     }
 
     std::vector<std::filesystem::path> ir() {

@@ -288,6 +288,7 @@ namespace Syn::Config {
                     Errors::at(Error::Required::Missing, location + ".toolchain", "field");
                 package.graph_namespace = text(table, "namespace", location);
                 package.artifact = text(table, "artifact", location);
+                package.pinf_id = text(table, "pinf_id", location);
                 for (std::string value : strings(table, "sources", location))
                     package.sources.emplace_back(std::move(value));
                 for (std::string value : strings(table, "includes", location))
@@ -412,6 +413,7 @@ namespace Syn::Config {
                 package.language = text(*table, "language", "package." + name, true);
                 package.toolchain = text(*table, "toolchain", "package." + name);
                 package.artifact = text(*table, "artifact", "package." + name);
+                package.pinf_id = text(*table, "pinf_id", "package." + name);
                 for (std::string value : strings(*table, "sources", "package." + name))
                     package.sources.emplace_back(std::move(value));
                 for (std::string value : strings(*table, "includes", "package." + name))

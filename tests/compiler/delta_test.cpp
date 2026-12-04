@@ -14,9 +14,11 @@
 #include <fstream>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 extern "C" const Syn::Compiler::Package::Object *mln_package_vulkan_gated_delta_rule();
 extern "C" const Syn::Compiler::Package::Object *mln_package_vulkan_support();
@@ -164,6 +166,12 @@ namespace {
     class Reduction final : public Mln::Sdk::Module {
         public:
             Reduction() { name = "delta"; }
+            std::vector<Mln::Sdk::Tensor> forward(
+                std::span<const Mln::Sdk::Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("Reduction expects one input");
+                return {forward(inputs[0])};
+            }
             Mln::Sdk::Tensor forward(Mln::Sdk::Tensor input) {
                 return operations.insert<Mln::Sdk::Functional::ReduceSum>(input,
                                                                           std::vector<int64_t>{1});
@@ -172,6 +180,14 @@ namespace {
     class Delta final : public Mln::Sdk::Module {
         public:
             Delta() { name = "delta"; }
+
+            std::vector<Mln::Sdk::Tensor> forward(
+                std::span<const Mln::Sdk::Tensor> inputs) override {
+                if (inputs.size() != 6)
+                    throw std::invalid_argument("Delta expects six inputs");
+                return {forward(inputs[0], inputs[1], inputs[2], inputs[3], inputs[4],
+                                inputs[5])};
+            }
 
             Mln::Sdk::Tensor forward(Mln::Sdk::Tensor query, Mln::Sdk::Tensor key,
                                      Mln::Sdk::Tensor value, Mln::Sdk::Tensor decay,
@@ -185,12 +201,20 @@ namespace {
         public:
             Convolution() { name = "convolution"; }
 
+            std::vector<Mln::Sdk::Tensor> forward(
+                std::span<const Mln::Sdk::Tensor> inputs) override {
+                if (inputs.size() != 3)
+                    throw std::invalid_argument("Convolution expects three inputs");
+                return {forward(inputs[0], inputs[1], inputs[2])};
+            }
+
             Mln::Sdk::Tensor forward(Mln::Sdk::Tensor input, Mln::Sdk::Tensor kernel,
                                      Mln::Sdk::Tensor state) {
                 return operations.insert<Mln::Sdk::Functional::CausalConv1D>(
                     std::move(input), std::move(kernel), std::move(state));
             }
     };
+
 }
 
 int main(int argc, char **argv) {

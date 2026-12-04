@@ -4,7 +4,12 @@
 #include <stdexcept>
 
 namespace {
-    class Graph final : public Mln::Sdk::Module {};
+    class Graph final : public Mln::Sdk::Module {
+        public:
+            std::vector<Mln::Sdk::Tensor> forward(std::span<const Mln::Sdk::Tensor>) override {
+                return {};
+            }
+    };
 
     constexpr auto factory = [] { return std::make_unique<Graph>(); };
 }

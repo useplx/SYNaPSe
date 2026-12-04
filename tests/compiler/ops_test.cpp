@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <span>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -75,6 +76,12 @@ namespace {
         public:
             Trig() { name = "trig"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
+
             Tensor forward(Tensor x) {
                 Tensor value = operations.insert<Functional::Sqrt>(x);
                 value = operations.insert<Functional::Add>(value,
@@ -93,6 +100,12 @@ namespace {
         public:
             Reduction() { name = "maxreduce"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
+
             Tensor forward(Tensor x) {
                 return operations.insert<Functional::ReduceMax>(x, std::vector<int64_t>{1});
             }
@@ -101,6 +114,12 @@ namespace {
     class GenericReduction final : public Module {
         public:
             GenericReduction() { name = "generic_reduction"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
 
             Tensor forward(Tensor x) {
                 return operations.insert<Functional::Reduce>(
@@ -112,6 +131,12 @@ namespace {
     class Ordering final : public Module {
         public:
             Ordering() { name = "ordering"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
 
             Tensor forward(Tensor x) {
                 std::vector<Tensor> inputs;
@@ -126,6 +151,12 @@ namespace {
         public:
             RandomValues() { name = "random_values"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
+
             Tensor forward(Tensor shape) {
                 return operations.insert<Functional::Rng>(
                     literal(operations, 0.0), literal(operations, 1.0), std::move(shape),
@@ -136,6 +167,12 @@ namespace {
     class RandomBits final : public Module {
         public:
             RandomBits() { name = "random_bits"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
 
             Tensor forward(Tensor state) {
                 auto results = operations.insert_many<Functional::RngBitGenerator>(
@@ -149,6 +186,12 @@ namespace {
         public:
             IndexedUpdate() { name = "indexed_update"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 3)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1], inputs[2])};
+            }
+
             Tensor forward(Tensor input, Tensor indices, Tensor updates) {
                 return operations.insert<Functional::Scatter>(
                     std::move(input), std::move(indices), std::move(updates),
@@ -161,6 +204,12 @@ namespace {
     class Elementwise final : public Module {
         public:
             Elementwise() { name = "elementwise"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 2)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1])};
+            }
 
             Tensor forward(Tensor lhs, Tensor rhs) {
                 Tensor value =
@@ -227,6 +276,12 @@ namespace {
         public:
             Shift() { name = "bitshift"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
+
             Tensor forward(Tensor x) {
                 Tensor xi = operations.insert<Functional::Convert>(x, DType::Int32);
                 Tensor shift = operations.insert<Functional::Broadcast>(
@@ -239,6 +294,12 @@ namespace {
     class DynamicShape final : public Module {
         public:
             DynamicShape() { name = "dynamic_shape"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
 
             Tensor forward(Tensor x) {
                 Tensor reshape_shape = literal_array(operations, {1.0, 5.0}, DType::Int32);
@@ -265,6 +326,12 @@ namespace {
         public:
             LinearAlgebra() { name = "linear_algebra"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 2)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1])};
+            }
+
             Tensor forward(Tensor a, Tensor b) {
                 Tensor factor = operations.insert<Functional::Cholesky>(a, true);
                 Tensor solved = operations.insert<Functional::TriangularSolve>(
@@ -278,6 +345,12 @@ namespace {
         public:
             BatchNorm() { name = "batch_norm"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 5)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1], inputs[2], inputs[3], inputs[4])};
+            }
+
             Tensor forward(Tensor x, Tensor scale, Tensor offset, Tensor mean, Tensor variance) {
                 return operations.insert<Functional::BatchNormInference>(
                     std::move(x), std::move(scale), std::move(offset), std::move(mean),
@@ -289,6 +362,12 @@ namespace {
         public:
             BatchNormTraining() { name = "batch_norm_training"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 3)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1], inputs[2])};
+            }
+
             Tensor forward(Tensor x, Tensor scale, Tensor offset) {
                 auto results = operations.insert_many<Functional::BatchNormTraining>(
                     std::move(x), std::move(scale), std::move(offset), 1.0e-5F, 1);
@@ -299,6 +378,12 @@ namespace {
     class BatchNormGrad final : public Module {
         public:
             BatchNormGrad() { name = "batch_norm_grad"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 5)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1], inputs[2], inputs[3], inputs[4])};
+            }
 
             Tensor forward(Tensor x, Tensor scale, Tensor mean, Tensor variance, Tensor gradient) {
                 auto results = operations.insert_many<Functional::BatchNormGrad>(
@@ -312,6 +397,12 @@ namespace {
         public:
             Contraction() { name = "contraction"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 2)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1])};
+            }
+
             Tensor forward(Tensor lhs, Tensor rhs) {
                 return operations.insert<Functional::Einsum>(
                     std::move(lhs), std::move(rhs), "ab,bc->ac", std::vector<int64_t>{2, 4});
@@ -321,6 +412,12 @@ namespace {
     class DotContraction final : public Module {
         public:
             DotContraction() { name = "dot_contraction"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 2)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1])};
+            }
 
             Tensor forward(Tensor lhs, Tensor rhs) {
                 Tensor dot =
@@ -336,6 +433,12 @@ namespace {
         public:
             DynamicSequence() { name = "dynamic_sequence"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
+
             Tensor forward(Tensor shape) {
                 return operations.insert<Functional::DynamicIota>(
                     std::move(shape), std::vector<int64_t>{2, 4}, 1, DType::Float32);
@@ -345,6 +448,12 @@ namespace {
     class Lookup final : public Module {
         public:
             Lookup() { name = "lookup"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
 
             Tensor forward(Tensor x) {
                 Tensor table = literal_array(operations, {100.0, 200.0, 300.0, 400.0});
@@ -356,6 +465,12 @@ namespace {
     class Read final : public Module {
         public:
             Read() { name = "cacheread"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
 
             Tensor forward(Tensor position) {
                 Tensor table =
@@ -370,6 +485,12 @@ namespace {
         public:
             Write() { name = "cachewrite"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
+
             Tensor forward(Tensor position) {
                 Tensor base = literal_array(operations, {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
                 Tensor update = literal_array(operations, {9.0, 8.0, 7.0});
@@ -383,6 +504,14 @@ namespace {
         public:
             Multiple() { name = "multi_io"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 2)
+                    throw std::invalid_argument("invalid graph input count");
+                auto result = forward(inputs[0], inputs[1]);
+                return {std::move(std::get<0>(result)),
+                        std::move(std::get<1>(result))};
+            }
+
             std::tuple<Tensor, Tensor> forward(Tensor lhs, Tensor rhs) {
                 return {
                     operations.insert<Functional::Add>(lhs, rhs),
@@ -394,6 +523,12 @@ namespace {
     class Recurrent final : public Module {
         public:
             Recurrent() { name = "recurrent"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
 
             Tensor forward(Tensor input) {
                 return operations.insert<Functional::Loop>(
@@ -409,6 +544,12 @@ namespace {
         public:
             Attention() { name = "attention"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 4)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1], inputs[2], inputs[3])};
+            }
+
             Tensor forward(Tensor query, Tensor key, Tensor value, Tensor mask) {
                 const double scale = 1.0 / std::sqrt(static_cast<double>(query.shape.back()));
                 return operations.insert<Functional::Attention>(
@@ -419,6 +560,12 @@ namespace {
     class GatedDeltaRule final : public Module {
         public:
             GatedDeltaRule() { name = "gated_delta_rule"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 6)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1], inputs[2], inputs[3], inputs[4], inputs[5])};
+            }
 
             Tensor forward(Tensor query, Tensor key, Tensor value, Tensor decay, Tensor beta,
                            Tensor state) {
@@ -432,6 +579,12 @@ namespace {
         public:
             CausalConv1D() { name = "causal_conv1d"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 3)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1], inputs[2])};
+            }
+
             Tensor forward(Tensor input, Tensor kernel, Tensor state) {
                 return operations.insert<Functional::CausalConv1D>(
                     std::move(input), std::move(kernel), std::move(state));
@@ -442,6 +595,12 @@ namespace {
         public:
             DenseMatMul() { name = "dense_matmul"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 2)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1])};
+            }
+
             Tensor forward(Tensor lhs, Tensor rhs) {
                 return operations.insert<Functional::MatMul>(std::move(lhs), std::move(rhs));
             }
@@ -450,6 +609,12 @@ namespace {
     class Q8MatMul final : public Module {
         public:
             Q8MatMul() { name = "q8_matmul"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 4)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1], inputs[2], inputs[3])};
+            }
 
             Tensor forward(Tensor lhs, Tensor codes, Tensor scale, Tensor zero) {
                 Tensor shifts = literal_array(operations, {0.0, 8.0, 16.0, 24.0}, DType::Int32);
@@ -485,6 +650,12 @@ namespace {
         public:
             Q8Decode() { name = "q8_decode"; }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 3)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0], inputs[1], inputs[2])};
+            }
+
             Tensor forward(Tensor codes, Tensor scale, Tensor zero) {
                 Tensor shifts = literal_array(operations, {0.0, 8.0, 16.0, 24.0}, DType::Int32);
                 Tensor decoded = operations.insert<Functional::Map>(
@@ -514,12 +685,24 @@ namespace {
 
     class Identity final : public Module {
         public:
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
+
             Tensor forward(Tensor input) { return input; }
     };
 
     class Hooked final : public Module {
         public:
             Hooked() { modules.insert<Identity>("child"); }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
 
             Tensor forward(Tensor input) { return modules.forward<Identity>("child", input); }
     };

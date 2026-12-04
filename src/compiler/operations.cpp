@@ -146,13 +146,13 @@ namespace Syn::Compiler {
         case Mln::DType::Int4:
             return mlir::IntegerType::get(&ctx, 4);
         case Mln::DType::UInt64:
-            return mlir::IntegerType::get(&ctx, 64, mlir::IntegerType::Unsigned);
+            return mlir::IntegerType::get(&ctx, 64);
         case Mln::DType::UInt32:
-            return mlir::IntegerType::get(&ctx, 32, mlir::IntegerType::Unsigned);
+            return mlir::IntegerType::get(&ctx, 32);
         case Mln::DType::UInt8:
-            return mlir::IntegerType::get(&ctx, 8, mlir::IntegerType::Unsigned);
+            return mlir::IntegerType::get(&ctx, 8);
         case Mln::DType::UInt4:
-            return mlir::IntegerType::get(&ctx, 4, mlir::IntegerType::Unsigned);
+            return mlir::IntegerType::get(&ctx, 4);
         }
 
         return mlir::Float32Type::get(&ctx);

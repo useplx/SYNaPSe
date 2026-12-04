@@ -15,6 +15,7 @@
 #include <vector>
 
 namespace {
+    using Mln::Sdk::Tensor;
     using MQ = Mln::Sdk::Codec;
     namespace Sdk = Mln;
 
@@ -78,6 +79,12 @@ namespace {
         public:
             Vision() { parameters.insert("weight", {{}, {512}}); }
 
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
+
             Mln::Sdk::Tensor forward(Mln::Sdk::Tensor input) {
                 return operations.insert<Mln::Sdk::Functional::Multiply>(input,
                                                                          parameters.at("weight"));
@@ -89,6 +96,12 @@ namespace {
             Language() {
                 parameters.insert("q4", {{}, {512}});
                 parameters.insert("q6", {{}, {512}});
+            }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
             }
 
             Mln::Sdk::Tensor forward(Mln::Sdk::Tensor input) {
@@ -104,6 +117,12 @@ namespace {
             Convolution() {
                 parameters.insert("weight", {{}, {32, 16, 3, 3}});
                 parameters.insert("bias", {{}, {32}});
+            }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
             }
 
             Mln::Sdk::Tensor forward(Mln::Sdk::Tensor input) {

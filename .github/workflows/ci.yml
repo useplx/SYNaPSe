@@ -54,7 +54,7 @@ jobs:
               run: |
                   cmake --install build --prefix "${{ runner.temp }}/synapse"
                   test -x "${{ runner.temp }}/synapse/bin/synps"
-                  test "$("${{ runner.temp }}/synapse/bin/synps" --version)" = "synps 1.0.0"
+                  test "$("${{ runner.temp }}/synapse/bin/synps" --version)" = "synps 2.0.0"
                   test -L "${{ runner.temp }}/synapse/lib/libsyn_compiler_api.so"
                   test -f "${{ runner.temp }}/synapse/lib/libsyn_compiler_api.so.1"
                   readelf -d "${{ runner.temp }}/synapse/lib/libsyn_compiler_api.so.1" \

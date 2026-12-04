@@ -14,6 +14,7 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
 set(MLN_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../MyeLiN" CACHE PATH "MyeLiN source tree")
+set(MLN_PINF_SOURCE_DIR "${MLN_ROOT}/../PluginInfrastructure" CACHE PATH "PINF source tree")
 set(MLN_COMPILER_API "${CMAKE_BINARY_DIR}/src/compiler/libsyn_compiler_api.so" CACHE FILEPATH
     "Compiler library used by synps build")
 if(MLN_COMPILER_API STREQUAL "${CMAKE_BINARY_DIR}/compiler/libsyn_compiler_api.so")
@@ -63,11 +64,16 @@ target_include_directories(synps_core PUBLIC include)
 target_include_directories(synps_core SYSTEM PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/tomlplusplus/include")
 target_link_libraries(synps_core PUBLIC mln_package PRIVATE dl)
+if(MLN_ENABLE_PINF_PLUGIN)
+    target_link_libraries(synps_core PRIVATE pinf::pinf)
+    target_compile_definitions(synps_core PRIVATE MLN_ENABLE_PINF_PLUGIN=1)
+endif()
 target_compile_features(synps_core PUBLIC cxx_std_23)
 target_compile_options(synps_core PRIVATE -Wall -Wextra -Wshadow)
 target_compile_definitions(synps_core PRIVATE
     SYNPS_DEFAULT_MLN_COMPILER_API="${MLN_COMPILER_API}"
     SYNPS_DEFAULT_MLN_ROOT="${MLN_ROOT}"
+    SYNPS_DEFAULT_PINF_ROOT="${MLN_PINF_SOURCE_DIR}"
     SYNPS_DEFAULT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}"
     SYNPS_INSTALLED_COMPILER_API="../${CMAKE_INSTALL_LIBDIR}/libsyn_compiler_api${CMAKE_SHARED_LIBRARY_SUFFIX}"
     SYNPS_INSTALLED_SDK="../${CMAKE_INSTALL_DATADIR}/synps/sdk"
@@ -106,6 +112,11 @@ if(SYN_BUILD_COMPILER)
     set(IREE_TARGET_BACKEND_ROCM ${SYN_ENABLE_ROCM} CACHE BOOL "" FORCE)
     set(IREE_TARGET_BACKEND_METAL_SPIRV ${SYN_ENABLE_METAL} CACHE BOOL "" FORCE)
     add_subdirectory("${IREE_ROOT}" third_party/iree EXCLUDE_FROM_ALL)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
+       TARGET iree_compiler_Codegen_Utils_Utils.objects)
+        target_compile_options(iree_compiler_Codegen_Utils_Utils.objects PRIVATE
+            -Wno-error=array-bounds)
+    endif()
     add_subdirectory(src/compiler)
 endif()
 
@@ -123,9 +134,14 @@ if(SYN_BUILD_TESTS)
     )
     if(SYN_BUILD_COMPILER)
         target_sources(synps-tests PRIVATE tests/compiler_api.cpp)
+        add_dependencies(synps-tests syn_compiler_api)
     endif()
     target_link_libraries(synps-tests PRIVATE synps_core)
     add_test(NAME synps COMMAND synps-tests)
+    if(SYN_BUILD_COMPILER)
+        set_tests_properties(synps PROPERTIES
+            ENVIRONMENT "MLN_COMPILER_API=$<TARGET_FILE:syn_compiler_api>")
+    endif()
     add_test(NAME synps_version COMMAND synps --version)
     set_tests_properties(synps_version PROPERTIES PASS_REGULAR_EXPRESSION "synps 1.0.0")
 endif()
@@ -143,6 +159,10 @@ install(DIRECTORY "${MLN_ROOT}/include/mln"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/synps/sdk/myelin/include)
 install(DIRECTORY "${MLN_ROOT}/src/sdk"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/synps/sdk/myelin/src)
+if(MLN_ENABLE_PINF_PLUGIN AND EXISTS "${MLN_PINF_SOURCE_DIR}/include/pinf")
+    install(DIRECTORY "${MLN_PINF_SOURCE_DIR}/include/pinf"
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/synps/sdk/PluginInfrastructure/include)
+endif()
 install(DIRECTORY include/syn
     DESTINATION ${CMAKE_INSTALL_DATADIR}/synps/sdk/synapse/include)
 if(SYN_BUILD_COMPILER)

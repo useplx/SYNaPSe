@@ -11,7 +11,7 @@ SYNPS_TEST(writes_and_reads_lockfile) {
     std::filesystem::create_directories(root / "dependency");
     {
         std::ofstream package(root / "dependency/synps.toml");
-        package << "[package]\nname=\"dependency\"\nversion=\"2.0.0\"\n";
+        package << "[package]\nname=\"dependency\"\nversion=\"1.0.0\"\n";
     }
     {
         std::ofstream project(root / "synps.toml");

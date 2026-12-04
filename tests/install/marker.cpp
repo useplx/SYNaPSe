@@ -6,7 +6,7 @@
 class Identity final : public Mln::Sdk::Module {
     public:
         Identity() { name = "model"; }
-        std::vector<Mln::Sdk::Tensor> graph(std::span<const Mln::Sdk::Tensor> inputs) override {
+        std::vector<Mln::Sdk::Tensor> forward(std::span<const Mln::Sdk::Tensor> inputs) override {
             return {inputs[0]};
         }
         std::vector<std::vector<Mln::Sdk::Tensor>> specializations() const override {

@@ -319,6 +319,54 @@ namespace Syn::Compiler {
                 return std::min(result, extent);
             }
 
+            std::optional<Mln::DType>
+            accumulation_dtype(const Mln::Sdk::Operation &operation) const {
+                const Police police = police_for(operation.policy_path);
+                const Mln::Sdk::Operation::Compatibility::Context context{
+                    .operation = operation,
+                    .consumers = consumer_chain(),
+                    .target = target(police),
+                };
+                int selected_priority = std::numeric_limits<int>::min();
+                std::optional<Mln::DType> result;
+                for (const auto *compatibility : compatibilities) {
+                    if (!compatibility->applies(context) ||
+                        compatibility->priority() < selected_priority)
+                        continue;
+                    const std::optional<Mln::DType> candidate =
+                        compatibility->accumulation_dtype(context);
+                    if (!candidate)
+                        continue;
+                    result = candidate;
+                    selected_priority = compatibility->priority();
+                }
+                return result;
+            }
+
+            std::optional<double>
+            reduction_identity(const Mln::Sdk::Operation &operation) const {
+                const Police police = police_for(operation.policy_path);
+                const Mln::Sdk::Operation::Compatibility::Context context{
+                    .operation = operation,
+                    .consumers = consumer_chain(),
+                    .target = target(police),
+                };
+                int selected_priority = std::numeric_limits<int>::min();
+                std::optional<double> result;
+                for (const auto *compatibility : compatibilities) {
+                    if (!compatibility->applies(context) ||
+                        compatibility->priority() < selected_priority)
+                        continue;
+                    const std::optional<double> candidate =
+                        compatibility->reduction_identity(context);
+                    if (!candidate)
+                        continue;
+                    result = candidate;
+                    selected_priority = compatibility->priority();
+                }
+                return result;
+            }
+
             int64_t tile(const Mln::Sdk::Operation &operation, int64_t axis, int64_t extent) const {
                 const Police police = police_for(operation.policy_path);
                 const Mln::Sdk::Operation::Compatibility::Context context{

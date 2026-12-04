@@ -7,10 +7,12 @@
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
+#include <span>
 #include <string>
 #include <thread>
 
 namespace {
+    using Mln::Sdk::Tensor;
     class F32 final : public Mln::Sdk::Codec {
         public:
             F32() { name = "F32"; }
@@ -24,6 +26,12 @@ namespace {
     class Add final : public Mln::Sdk::Module {
         public:
             explicit Add(std::string path) { name = std::move(path); }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 1)
+                    throw std::invalid_argument("invalid graph input count");
+                return {forward(inputs[0])};
+            }
 
             Mln::Sdk::Tensor forward(Mln::Sdk::Tensor input) {
                 return operations.insert<Mln::Sdk::Functional::Add>(input, input);

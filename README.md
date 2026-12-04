@@ -30,6 +30,9 @@ LLVM CPU compilation is always available. Enable optional compiler targets at
 configure time with `-DSYN_ENABLE_CUDA=ON` and/or
 `-DSYN_ENABLE_VULKAN=ON`. These options control emitted artifacts; the matching
 MyeLiN runtime still needs its corresponding `MLN_ENABLE_*` driver.
+The pinned IREE also exposes an experimental WebGPU compiler target through
+`-DSYN_ENABLE_WEBGPU=ON`. This enables compilation only; browser execution
+requires a WebAssembly MyeLiN runtime and browser-compatible providers.
 
 The executable is `build/synps`. Install it with:
 
@@ -190,8 +193,9 @@ volatile = true
 
 Broad policies provide defaults. More specific paths override only the selected
 part of the graph. Weight schemes infer `constant`/`immutable`/`none` when those
-fields are omitted. `volatile = true` allows MyeLiN to discard clean host pages
-after invocation while retaining valid package mappings and device buffers.
+fields are omitted. `volatile = true` is retained as an artifact fallback for
+older deployments. New deployments should set residency in `myelin.toml`; the
+runtime can choose resident, streamed, or cached use of the same artifact.
 
 Graphs spanning more than one device may declare memory relationships that are
 guaranteed by the deployment hardware and drivers:

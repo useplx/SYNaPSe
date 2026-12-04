@@ -516,15 +516,19 @@ namespace Syn::Compiler {
                         public:
                             Mln::Sdk::Module *module = nullptr;
 
-                            template <typename... Args>
-                            std::vector<Mln::Sdk::Tensor> forward(const Args &...args) {
-                                const std::array<Mln::Sdk::Tensor, sizeof...(Args)> inputs{args...};
-                                std::vector<Mln::Sdk::Tensor> outputs;
-                                outputs = module->graph(inputs);
+                            std::vector<Mln::Sdk::Tensor> forward(
+                                std::span<const Mln::Sdk::Tensor> inputs) override {
+                                std::vector<Mln::Sdk::Tensor> outputs = module->forward(inputs);
                                 if (outputs.empty())
                                     raise(Errors::Compiler::Package::Graph::Output::Missing,
                                           module->name);
                                 return outputs;
+                            }
+
+                            template <typename... Args>
+                            std::vector<Mln::Sdk::Tensor> forward(const Args &...args) {
+                                const std::array<Mln::Sdk::Tensor, sizeof...(Args)> inputs{args...};
+                                return forward(std::span<const Mln::Sdk::Tensor>(inputs));
                             }
                     };
             };
@@ -551,7 +555,8 @@ namespace Syn::Compiler {
 
             void compile_definition(const std::string &logical_entrypoint,
                                     const std::string &physical_entrypoint, bool typed_abi,
-                                    Mln::Sdk::Module &model, std::span<Mln::Sdk::Tensor> inputs) {
+                                    Mln::Sdk::Module &model,
+                                    std::span<Mln::Sdk::Tensor> inputs) {
                 Plugin::Graph adapter;
                 adapter.name = model.name;
                 adapter.module = &model;

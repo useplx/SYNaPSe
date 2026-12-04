@@ -8,6 +8,9 @@
 #include "mln/sdk/driver/module.hpp"
 #include "mln/sdk/native/abi.hpp"
 #include "syn/weights_pack.hpp"
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+#include "pinf_artifact.hpp"
+#endif
 
 #include "iree/compiler/Dialect/HAL/IR/HALTypes.h"
 #include "iree/compiler/Dialect/Stream/IR/StreamTypes.h"
@@ -604,9 +607,16 @@ namespace Syn::Compiler {
         };
         const Weight::Residency::Lookup residency = [this](std::string_view name) {
             const Police police = police_for(manifest_, std::string(name));
-            if (police.loading)
-                return *police.loading == LoadingMode::Streamed ? Mln::Weight::Residency::Volatile
-                                                                : Mln::Weight::Residency::Retained;
+            if (police.loading) {
+                if (*police.loading == LoadingMode::Resident)
+                    return Mln::Weight::Residency::Retained;
+                if (*police.loading == LoadingMode::Cached)
+                    return police.prefetch.value_or(false)
+                               ? Mln::Weight::Residency::CachedPrefetched
+                               : Mln::Weight::Residency::Cached;
+                return police.prefetch.value_or(false) ? Mln::Weight::Residency::Prefetched
+                                                       : Mln::Weight::Residency::Volatile;
+            }
             const auto match =
                 scheme_for(manifest_, std::string(name), Mln::Sdk::Codec::Scope::Constant,
                            Mln::Sdk::Codec::Lifetime::Immutable);
@@ -754,9 +764,16 @@ namespace Syn::Compiler {
         };
         const Weight::Residency::Lookup residency_lookup = [this](std::string_view name) {
             const Police police = police_for(manifest_, std::string(name));
-            if (police.loading)
-                return *police.loading == LoadingMode::Streamed ? Mln::Weight::Residency::Volatile
-                                                                : Mln::Weight::Residency::Retained;
+            if (police.loading) {
+                if (*police.loading == LoadingMode::Resident)
+                    return Mln::Weight::Residency::Retained;
+                if (*police.loading == LoadingMode::Cached)
+                    return police.prefetch.value_or(false)
+                               ? Mln::Weight::Residency::CachedPrefetched
+                               : Mln::Weight::Residency::Cached;
+                return police.prefetch.value_or(false) ? Mln::Weight::Residency::Prefetched
+                                                       : Mln::Weight::Residency::Volatile;
+            }
             const auto match =
                 scheme_for(manifest_, std::string(name), Mln::Sdk::Codec::Scope::Constant,
                            Mln::Sdk::Codec::Lifetime::Immutable);
@@ -930,7 +947,17 @@ namespace Syn::Compiler {
 
         builder.add(Mln::Package::Section::Type::WeightIndex, "requirements", requirements_bytes);
 
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+        std::vector<std::span<const uint8_t>> native_plugins;
+        for (const Encoded& runtime_module : runtime_modules)
+            if (runtime_module.runtime == Mln::Artifact::Runtime::Native)
+                native_plugins.emplace_back(runtime_module.bytes);
+        std::vector<uint8_t> plugins_pinf = Syn::Compiler::Pinf::package(native_plugins);
+#endif
         for (Encoded &runtime_module : runtime_modules) {
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+            if (runtime_module.runtime == Mln::Artifact::Runtime::Native) continue;
+#endif
             const Mln::Package::Section::Type type =
                 runtime_module.runtime == Mln::Artifact::Runtime::Wasm
                     ? Mln::Package::Section::Type::Wasm
@@ -939,6 +966,12 @@ namespace Syn::Compiler {
                     : Mln::Package::Section::Type::Native;
             builder.add(type, std::move(runtime_module.name), std::move(runtime_module.bytes));
         }
+
+#if defined(MLN_ENABLE_PINF_PLUGIN)
+        if (!plugins_pinf.empty())
+            builder.add(Mln::Package::Section::Type::Asset, "plugins.pinf",
+                        std::move(plugins_pinf));
+#endif
 
         for (const Mln::Artifact::File &asset : artifacts.assets) {
             builder.add(Mln::Package::Section::Type::Asset, asset.name,
@@ -984,12 +1017,16 @@ namespace Syn::Compiler {
         const bool driver = std::ranges::any_of(artifacts.modules, [](const auto &artifact_module) {
             return artifact_module.runtime == Mln::Artifact::Runtime::Driver;
         });
+        const std::string platform = artifacts.platform.empty()
+                                         ? (native || driver ? Mln::current_platform()
+                                                            : std::string{})
+                                         : artifacts.platform;
         builder.add(Mln::Package::Section::Type::Requirements, "runtime",
                     Mln::encode_requirements({
                         .runtime_abi = 1,
                         .native_abi = native ? Mln::Sdk::Native::ABI_VERSION : 0,
                         .driver_abi = driver ? Mln::Sdk::Driver::AbiVersion : 0,
-                        .platform = (native || driver) ? Mln::current_platform() : std::string{},
+                        .platform = platform,
                     }));
 
         builder.write(output_path);

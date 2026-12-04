@@ -986,6 +986,23 @@ namespace Syn::Compiler {
                 }
             }
 
+            std::unordered_map<std::string_view, std::size_t> execution_order;
+            execution_order.reserve(requirements.size());
+            for (std::size_t index = 0; index < requirements.size(); ++index)
+                execution_order.try_emplace(requirements[index].name, index);
+            std::stable_sort(records.begin(), records.end(), [&](const Record &left,
+                                                                 const Record &right) {
+                const auto left_order = execution_order.find(left.name);
+                const auto right_order = execution_order.find(right.name);
+                const std::size_t left_index = left_order == execution_order.end()
+                                                   ? requirements.size()
+                                                   : left_order->second;
+                const std::size_t right_index = right_order == execution_order.end()
+                                                    ? requirements.size()
+                                                    : right_order->second;
+                return left_index < right_index;
+            });
+
             iree_io_parameter_index_t *annotated_index_raw = nullptr;
             check(iree_io_parameter_index_create(allocator, &annotated_index_raw),
                   Syn::Compiler::Errors::Weight::Iree::Annotated::Index::Create::Failed);

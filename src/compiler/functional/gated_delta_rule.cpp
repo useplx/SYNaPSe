@@ -11,7 +11,8 @@
 namespace Syn::Compiler::Functional {
     Mln::Sdk::Tensor expand_gated_delta_chunk(Mln::Sdk::Operations &operations,
                                               const Mln::Sdk::Functional::GatedDeltaRule &node,
-                                              Mln::Sdk::Tensor query, Mln::Sdk::Tensor key);
+                                              Mln::Sdk::Tensor query, Mln::Sdk::Tensor key,
+                                              int64_t chunk_size);
 
     namespace {
         namespace F = Mln::Sdk::Functional;
@@ -77,7 +78,8 @@ namespace Syn::Compiler::Functional {
 
         if (tokens > 1 && ctx.expand(node)) {
             Mln::Sdk::Tensor packed =
-                expand_gated_delta_chunk(operations, node, std::move(query), std::move(key));
+                expand_gated_delta_chunk(operations, node, std::move(query), std::move(key),
+                                         ctx.tile(node, 0, tokens));
             return ctx.resolve(packed, builder, loc);
         }
 

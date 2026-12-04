@@ -1,4 +1,4 @@
-#include <mln/sdk/native/entrypoint.hpp>
+#include <mln/sdk/entrypoint.hpp>
 
 class Echo final : public Mln::Sdk::Orchestration {
     public:

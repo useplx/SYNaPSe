@@ -1,5 +1,11 @@
 #pragma once
 
+#if defined(__wasm__)
+
+#define PUBLISH(symbol, implementation)
+
+#else
+
 #include "mln/sdk/codec.hpp"
 #include "mln/sdk/module.hpp"
 #include "mln/sdk/operation/compatibility.hpp"
@@ -93,3 +99,5 @@ namespace Syn::Compiler {
             return std::unique_ptr<Published>(new Published(implementation));                      \
         }>();                                                                                      \
     }
+
+#endif
