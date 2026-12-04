@@ -11,6 +11,8 @@
 
 #include "stablehlo/dialect/StablehloOps.h"
 
+#include <stdexcept>
+
 namespace Syn::Compiler::Functional {
     class Reduce : public Operation::For<Mln::Sdk::Functional::Reduce> {
         public:
@@ -19,6 +21,11 @@ namespace Syn::Compiler::Functional {
                 mlir::Value input = ctx.resolve(node.x, builder, loc);
                 mlir::Value initial = ctx.resolve(node.initial, builder, loc);
                 auto element = mlir::cast<mlir::ShapedType>(input.getType()).getElementType();
+                if (mlir::isa<mlir::ComplexType>(element) &&
+                    node.reduction != Mln::Sdk::Functional::Reduction::Add &&
+                    node.reduction != Mln::Sdk::Functional::Reduction::Multiply)
+                    throw std::invalid_argument(
+                        "complex reductions support only addition and multiplication");
                 auto scalar = mlir::RankedTensorType::get({}, element);
                 auto output = mlir::RankedTensorType::get(mlir_shape(node.shape), element);
                 auto operation = mlir::stablehlo::ReduceOp::create(
@@ -103,6 +110,33 @@ namespace Syn::Compiler::Functional {
                                    mlir::OpBuilder &builder, mlir::Location loc) const override {
                 mlir::Value a = ctx.resolve(node.a, builder, loc);
                 auto element = mlir::cast<mlir::ShapedType>(a.getType()).getElementType();
+                if (const auto complex = mlir::dyn_cast<mlir::ComplexType>(element)) {
+                    mlir::Value b = ctx.resolve(node.b, builder, loc);
+                    mlir::Value real_a = mlir::stablehlo::RealOp::create(builder, loc, a).getResult();
+                    mlir::Value imag_a = mlir::stablehlo::ImagOp::create(builder, loc, a).getResult();
+                    mlir::Value real_b = mlir::stablehlo::RealOp::create(builder, loc, b).getResult();
+                    mlir::Value imag_b = mlir::stablehlo::ImagOp::create(builder, loc, b).getResult();
+                    const auto component_type = complex.getElementType();
+                    const auto component_output = mlir::RankedTensorType::get(
+                        mlir_shape(node.shape), component_type);
+                    const auto distribution =
+                        node.distribution == Mln::Sdk::Functional::Distribution::Uniform
+                            ? mlir::stablehlo::RngDistribution::UNIFORM
+                            : mlir::stablehlo::RngDistribution::NORMAL;
+                    mlir::Value real_random = mlir::stablehlo::RngOp::create(
+                                                  builder, loc, component_output, real_a, real_b,
+                                                  ctx.resolve(node.dimensions, builder, loc),
+                                                  distribution)
+                                                  .getResult();
+                    mlir::Value imag_random = mlir::stablehlo::RngOp::create(
+                                                  builder, loc, component_output, imag_a, imag_b,
+                                                  ctx.resolve(node.dimensions, builder, loc),
+                                                  distribution)
+                                                  .getResult();
+                    return mlir::stablehlo::ComplexOp::create(builder, loc, real_random,
+                                                               imag_random)
+                        .getResult();
+                }
                 auto type = mlir::RankedTensorType::get(mlir_shape(node.shape), element);
                 auto distribution = node.distribution == Mln::Sdk::Functional::Distribution::Uniform
                                         ? mlir::stablehlo::RngDistribution::UNIFORM
@@ -120,6 +154,12 @@ namespace Syn::Compiler::Functional {
                                                 Operations &ctx, mlir::OpBuilder &builder,
                                                 mlir::Location loc) const override {
                 mlir::Value state = ctx.resolve(node.initial_state, builder, loc);
+                if (mlir::isa<mlir::ComplexType>(
+                        mlir::cast<mlir::ShapedType>(state.getType()).getElementType()) ||
+                    node.output_dtype == Mln::DType::Complex64 ||
+                    node.output_dtype == Mln::DType::Complex128)
+                    throw std::invalid_argument(
+                        "RngBitGenerator has integer or floating outputs; use Rng for complex values");
                 auto output_type = mlir::RankedTensorType::get(
                     mlir_shape(node.output_shape),
                     dtype_to_mlir_type(node.output_dtype, *builder.getContext()));

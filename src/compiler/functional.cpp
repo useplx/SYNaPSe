@@ -1,5 +1,7 @@
 #include "syn/functional.hpp"
 
+#include <stdexcept>
+
 namespace Syn::Compiler {
     void register_emits(Operations &operations) {
         operations.insert<Functional::Add>();
@@ -28,6 +30,10 @@ namespace Syn::Compiler {
         operations.insert<Functional::DynamicIota>();
         operations.insert<Functional::Dot>();
         operations.insert<Functional::DotGeneral>();
+        operations.insert<Functional::Complex>();
+        operations.insert<Functional::Real>();
+        operations.insert<Functional::Imag>();
+        operations.insert<Functional::Fft>();
 
         operations.insert<Functional::Logistic>();
         operations.insert<Functional::Exp>();
@@ -99,5 +105,9 @@ namespace Syn::Compiler {
         operations.insert<Functional::DynamicUpdateSlice>();
         operations.insert<Functional::Map>();
         operations.insert<Functional::Loop>();
+        operations.insert<Functional::ReduceWindow>();
+        operations.insert<Functional::If>();
+        operations.insert<Functional::Case>();
+        operations.insert<Functional::While>();
     }
 }

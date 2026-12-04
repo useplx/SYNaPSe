@@ -282,6 +282,8 @@ namespace Syn::Compiler {
                         std::string dtype;
                         if (element.isF32())
                             dtype = "f32";
+                        else if (element.isF64())
+                            dtype = "f64";
                         else if (element.isF16())
                             dtype = "f16";
                         else if (element.isBF16())
@@ -296,8 +298,12 @@ namespace Syn::Compiler {
                             else
                                 raise(Errors::Compiler::Abi::DType::Unsupported);
                         } else if (const auto integer = mlir::dyn_cast<mlir::IntegerType>(element)) {
-                            const char prefix = integer.isUnsigned() ? 'u' : 'i';
-                            dtype = std::format("{}{}", prefix, integer.getWidth());
+                            if (integer.getWidth() == 1) {
+                                dtype = "bool";
+                            } else {
+                                const char prefix = integer.isUnsigned() ? 'u' : 'i';
+                                dtype = std::format("{}{}", prefix, integer.getWidth());
+                            }
                         } else
                             raise(Errors::Compiler::Abi::DType::Unsupported);
                         signature.push_back('\t');
@@ -342,7 +348,7 @@ namespace Syn::Compiler {
                     if (dynamic_dimensions > 1)
                         raise(Errors::Compiler::Abi::Argument::Dynamic::Dimensions::Unsupported);
 
-                    const int64_t element_bytes = static_cast<int64_t>(bits / 8);
+                    const int64_t element_bytes = static_cast<int64_t>((bits + 7) / 8);
                     dynamic_argument_divisors.push_back(elems * element_bytes);
                     byte_argument_types.push_back(mlir::RankedTensorType::get(
                         {dynamic_dimensions == 0 ? elems * element_bytes

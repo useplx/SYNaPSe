@@ -51,6 +51,8 @@ namespace Syn::Compiler::Functional {
 
         auto x_type = mlir::cast<mlir::RankedTensorType>(x.getType());
         auto elem = x_type.getElementType();
+        if (mlir::isa<mlir::ComplexType>(elem))
+            throw std::invalid_argument("maximum reduction is undefined for complex values");
         auto shape = x_type.getShape();
         const double floating_identity = ctx.reduction_identity(reducemax).value_or(
             -std::numeric_limits<float>::infinity());

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(synps LANGUAGES C CXX)
 
-set(SYNPS_VERSION "1.0.0")
+set(SYNPS_VERSION "1.1.0")
 
 include(GNUInstallDirs)
 set(CMAKE_CXX_STANDARD 23)
@@ -155,7 +155,7 @@ if(SYN_BUILD_TESTS)
             ENVIRONMENT "MLN_COMPILER_API=$<TARGET_FILE:syn_compiler_api>")
     endif()
     add_test(NAME synps_version COMMAND synps --version)
-    set_tests_properties(synps_version PROPERTIES PASS_REGULAR_EXPRESSION "synps 1.0.0")
+    set_tests_properties(synps_version PROPERTIES PASS_REGULAR_EXPRESSION "synps 1.1.0")
 endif()
 
 install(TARGETS synps synps_core

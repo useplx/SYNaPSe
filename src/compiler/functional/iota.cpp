@@ -23,6 +23,26 @@ namespace Syn::Compiler::Functional {
             raise(Errors::Graph::Iota::Dimension::Invalid);
 
         auto element_type = dtype_to_mlir_type(iota.dtype, *builder.getContext());
+        if (const auto complex = mlir::dyn_cast<mlir::ComplexType>(element_type)) {
+            const auto component_type = complex.getElementType();
+            const auto component_result_type =
+                mlir::RankedTensorType::get(mlir_shape(iota.shape), component_type);
+            mlir::Value real = mlir::stablehlo::IotaOp::create(
+                                   builder, loc, component_result_type,
+                                   static_cast<uint64_t>(iota.dimension))
+                                   .getResult();
+            const auto scalar_type = mlir::RankedTensorType::get({}, component_type);
+            mlir::Value zero = mlir::stablehlo::ConstantOp::create(
+                                   builder, loc,
+                                   mlir::DenseElementsAttr::get(scalar_type,
+                                                                builder.getZeroAttr(component_type)))
+                                   .getResult();
+            mlir::Value imaginary = mlir::stablehlo::BroadcastInDimOp::create(
+                                        builder, loc, component_result_type, zero,
+                                        llvm::ArrayRef<int64_t>{})
+                                        .getResult();
+            return mlir::stablehlo::ComplexOp::create(builder, loc, real, imaginary).getResult();
+        }
         auto result_type = mlir::RankedTensorType::get(mlir_shape(iota.shape), element_type);
         return mlir::stablehlo::IotaOp::create(builder, loc, result_type,
                                                static_cast<uint64_t>(iota.dimension))

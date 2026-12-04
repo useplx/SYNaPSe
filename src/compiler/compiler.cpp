@@ -296,6 +296,24 @@ namespace Syn::Compiler {
                 }
             }
             flags.push_back("--iree-input-demote-f64-to-f32=false");
+
+            const bool local_cpu = std::ranges::any_of(backends, [](const auto &backend) {
+                if (backend.device != "local")
+                    return false;
+                const auto local_backends = std::ranges::find_if(
+                    backend.flags, [](const auto &flag) {
+                        return flag.first == "iree-hal-local-target-device-backends";
+                    });
+                return local_backends == backend.flags.end() ||
+                       local_backends->second.find("llvm-cpu") != std::string::npos;
+            });
+            if (local_cpu) {
+                // The pinned IREE embedded CPU linker cannot resolve f64 math
+                // libcalls (exp/log/sin/cos/atan2). System ELF linking keeps
+                // those calls resolvable by the host's libm at runtime.
+                flags.push_back("--iree-llvmcpu-link-embedded=false");
+                flags.push_back("--iree-llvmcpu-link-static=false");
+            }
         }
         if (!manifest_.tuning_spec.empty())
             flags.push_back("--iree-codegen-tuning-spec-path=" + manifest_.tuning_spec);

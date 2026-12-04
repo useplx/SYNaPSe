@@ -10,6 +10,10 @@
 
 #include "stablehlo/dialect/StablehloOps.h"
 
+#include "mlir/IR/BuiltinTypes.h"
+
+#include <stdexcept>
+
 namespace Syn::Compiler::Functional {
     template <typename Node, mlir::stablehlo::ComparisonDirection Direction>
     class Compare : public Operation::For<Node> {
@@ -18,6 +22,12 @@ namespace Syn::Compiler::Functional {
                                    mlir::Location loc) const override {
                 mlir::Value lhs = ctx.resolve(node.lhs, builder, loc);
                 mlir::Value rhs = ctx.resolve(node.rhs, builder, loc);
+                if (mlir::isa<mlir::ComplexType>(
+                        mlir::cast<mlir::ShapedType>(lhs.getType()).getElementType()) &&
+                    Direction != mlir::stablehlo::ComparisonDirection::EQ &&
+                    Direction != mlir::stablehlo::ComparisonDirection::NE)
+                    throw std::invalid_argument(
+                        "ordered comparisons are undefined for complex tensor elements");
                 return mlir::stablehlo::CompareOp::create(builder, loc, lhs, rhs, Direction)
                     .getResult();
             }

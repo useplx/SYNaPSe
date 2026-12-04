@@ -133,6 +133,10 @@ namespace Syn::Compiler {
         switch (dtype) {
         case Mln::DType::Float32:
             return mlir::Float32Type::get(&ctx);
+        case Mln::DType::Float64:
+            return mlir::Float64Type::get(&ctx);
+        case Mln::DType::Boolean:
+            return mlir::IntegerType::get(&ctx, 1);
         case Mln::DType::Float16:
             return mlir::Float16Type::get(&ctx);
         case Mln::DType::BFloat16:
@@ -179,6 +183,10 @@ namespace Syn::Compiler {
         switch (dtype) {
         case Mln::DType::Float32:
             return 4;
+        case Mln::DType::Float64:
+            return 8;
+        case Mln::DType::Boolean:
+            return 1;
         case Mln::DType::Float16:
             return 2;
         case Mln::DType::BFloat16:

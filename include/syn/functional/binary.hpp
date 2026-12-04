@@ -20,6 +20,7 @@
 
 #include "stablehlo/dialect/StablehloOps.h"
 
+#include <stdexcept>
 #include <vector>
 
 namespace Syn::Compiler::Functional {
@@ -48,7 +49,20 @@ namespace Syn::Compiler::Functional {
     class Remainder : public Binary<Mln::Sdk::Functional::Remainder, mlir::stablehlo::RemOp> {};
     class BitwiseOr : public Binary<Mln::Sdk::Functional::BitwiseOr, mlir::stablehlo::OrOp> {};
     class BitwiseXor : public Binary<Mln::Sdk::Functional::BitwiseXor, mlir::stablehlo::XorOp> {};
-    class Atan2 : public Binary<Mln::Sdk::Functional::Atan2, mlir::stablehlo::Atan2Op> {};
+    class Atan2 : public Operation::For<Mln::Sdk::Functional::Atan2> {
+        public:
+            mlir::Value emit_typed(const Mln::Sdk::Functional::Atan2 &node, Operations &ctx,
+                                   mlir::OpBuilder &builder, mlir::Location loc) const override {
+                mlir::Value lhs = ctx.resolve(node.lhs, builder, loc);
+                mlir::Value rhs = ctx.resolve(node.rhs, builder, loc);
+                auto type = mlir::cast<mlir::ShapedType>(lhs.getType());
+                if (mlir::isa<mlir::ComplexType>(type.getElementType()))
+                    throw std::invalid_argument("Atan2 is defined only for real-valued tensors");
+                return mlir::stablehlo::Atan2Op::create(
+                           builder, loc, std::vector<mlir::Value>{lhs, rhs})
+                    .getResult();
+            }
+    };
     class ShiftRightArithmetic : public Binary<Mln::Sdk::Functional::ShiftRightArithmetic,
                                                mlir::stablehlo::ShiftRightArithmeticOp> {};
 }

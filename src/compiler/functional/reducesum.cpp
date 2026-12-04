@@ -13,17 +13,32 @@
 
 namespace Syn::Compiler::Functional {
     namespace {
+        mlir::Attribute zero_attribute(mlir::OpBuilder &builder, mlir::Type element) {
+            const auto scalar_type = mlir::RankedTensorType::get({}, element);
+            return mlir::DenseElementsAttr::get(scalar_type, builder.getZeroAttr(element));
+        }
+
         mlir::Value emit_reduce(mlir::OpBuilder &builder, mlir::Location location,
                                 mlir::Value input, mlir::Type element,
                                 const std::vector<int64_t> &axes,
                                 const std::vector<int64_t> &result_shape) {
             const auto result_type = mlir::RankedTensorType::get(result_shape, element);
             const auto scalar_type = mlir::RankedTensorType::get({}, element);
-            mlir::Value initial =
-                mlir::stablehlo::ConstantOp::create(
-                    builder, location,
-                    mlir::DenseElementsAttr::get(scalar_type, builder.getZeroAttr(element)))
-                    .getResult();
+            mlir::Value initial;
+            if (const auto complex = mlir::dyn_cast<mlir::ComplexType>(element)) {
+                const auto real_type = mlir::RankedTensorType::get({}, complex.getElementType());
+                mlir::Value real = mlir::stablehlo::ConstantOp::create(
+                                       builder, location,
+                                       mlir::DenseElementsAttr::get(
+                                           real_type, builder.getZeroAttr(complex.getElementType())))
+                                       .getResult();
+                initial = mlir::stablehlo::ComplexOp::create(builder, location, real, real)
+                              .getResult();
+            } else {
+                initial = mlir::stablehlo::ConstantOp::create(
+                              builder, location, zero_attribute(builder, element))
+                              .getResult();
+            }
             auto reduction = mlir::stablehlo::ReduceOp::create(
                 builder, location, mlir::TypeRange{result_type}, mlir::ValueRange{input},
                 mlir::ValueRange{initial},
@@ -57,12 +72,9 @@ namespace Syn::Compiler::Functional {
             std::vector<int64_t> interior(shape.size(), 0);
             high[axis] = tile;
 
-            const auto scalar_type = mlir::RankedTensorType::get({}, element);
-            mlir::Value zero =
-                mlir::stablehlo::ConstantOp::create(
-                    builder, location,
-                    mlir::DenseElementsAttr::get(scalar_type, builder.getZeroAttr(element)))
-                    .getResult();
+            mlir::Value zero = mlir::stablehlo::ConstantOp::create(
+                                   builder, location, zero_attribute(builder, element))
+                                   .getResult();
             mlir::Value padded =
                 mlir::stablehlo::PadOp::create(builder, location, input, zero, low, high, interior)
                     .getResult();
@@ -136,6 +148,7 @@ namespace Syn::Compiler::Functional {
 
         auto x_type = mlir::cast<mlir::RankedTensorType>(x.getType());
         auto storage_element = x_type.getElementType();
+        const bool complex = mlir::isa<mlir::ComplexType>(storage_element);
         auto elem = mlir::isa<mlir::Float16Type>(storage_element)
                         ? static_cast<mlir::Type>(mlir::Float32Type::get(builder.getContext()))
                         : storage_element;
@@ -154,7 +167,7 @@ namespace Syn::Compiler::Functional {
                 result_shape.push_back(shape[i]);
         }
         mlir::Value result;
-        const bool static_shape =
+        const bool static_shape = !complex &&
             std::ranges::all_of(shape, [](int64_t dimension) { return dimension > 0; });
         if (static_shape) {
             int64_t budget = std::numeric_limits<int64_t>::max();
@@ -205,7 +218,7 @@ namespace Syn::Compiler::Functional {
                 emit_parts(0);
             }
         }
-        if (!result && axes.size() == 1) {
+        if (!result && !complex && axes.size() == 1) {
             const int64_t axis = axes.front();
             const bool supported_dynamic_shape =
                 shape[axis] < 0 && std::ranges::all_of(

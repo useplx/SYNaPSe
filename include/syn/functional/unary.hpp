@@ -14,6 +14,8 @@
 #include "mln/sdk/functional/log1p.hpp"
 #include "mln/sdk/functional/logistic.hpp"
 #include "mln/sdk/functional/negate.hpp"
+#include "mln/sdk/functional/real.hpp"
+#include "mln/sdk/functional/imag.hpp"
 #include "mln/sdk/functional/populationcount.hpp"
 #include "mln/sdk/functional/round.hpp"
 #include "mln/sdk/functional/roundnearesteven.hpp"
@@ -55,6 +57,8 @@ namespace Syn::Compiler::Functional {
     class Cos : public Unary<Mln::Sdk::Functional::Cos, mlir::stablehlo::CosineOp> {};
     class Tanh : public Unary<Mln::Sdk::Functional::Tanh, mlir::stablehlo::TanhOp> {};
     class Abs : public Unary<Mln::Sdk::Functional::Abs, mlir::stablehlo::AbsOp> {};
+    class Real : public Unary<Mln::Sdk::Functional::Real, mlir::stablehlo::RealOp> {};
+    class Imag : public Unary<Mln::Sdk::Functional::Imag, mlir::stablehlo::ImagOp> {};
     class Negate : public Unary<Mln::Sdk::Functional::Negate, mlir::stablehlo::NegOp> {};
     class Floor : public Unary<Mln::Sdk::Functional::Floor, mlir::stablehlo::FloorOp> {};
     class Ceil : public Unary<Mln::Sdk::Functional::Ceil, mlir::stablehlo::CeilOp> {};

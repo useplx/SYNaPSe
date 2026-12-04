@@ -72,6 +72,8 @@ namespace {
         return choice<Mln::DType>(value,
                                   {
                                       {"f32", Mln::DType::Float32},
+                                      {"f64", Mln::DType::Float64},
+                                      {"bool", Mln::DType::Boolean},
                                       {"f16", Mln::DType::Float16},
                                       {"bf16", Mln::DType::BFloat16},
                                       {"c64", Mln::DType::Complex64},

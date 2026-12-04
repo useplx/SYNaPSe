@@ -5,7 +5,9 @@
 #include "syn/compiler.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <functional>
 #include <stdexcept>
 #include <span>
 #include <string>
@@ -286,6 +288,252 @@ namespace {
 
             Tensor forward(Tensor lhs, Tensor rhs) {
                 return operations.insert<Functional::Multiply>(std::move(lhs), std::move(rhs));
+            }
+    };
+
+    class Float64Add final : public Module {
+        public:
+            Float64Add() { name = "float64_add"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 2)
+                    throw std::invalid_argument("float64 add expects two inputs");
+                return {forward(inputs[0], inputs[1])};
+            }
+
+            Tensor forward(Tensor lhs, Tensor rhs) {
+                return operations.insert<Functional::Add>(std::move(lhs), std::move(rhs));
+            }
+    };
+
+    class ComplexCore final : public Module {
+        public:
+            ComplexCore() { name = "complex_core"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 2)
+                    throw std::invalid_argument("complex core expects two inputs");
+                Tensor lhs = inputs[0];
+                Tensor rhs = inputs[1];
+                Tensor sum = operations.insert<Functional::Add>(lhs, rhs);
+                Tensor difference = operations.insert<Functional::Subtract>(lhs, rhs);
+                Tensor product = operations.insert<Functional::Multiply>(lhs, rhs);
+                Tensor quotient = operations.insert<Functional::Divide>(lhs, rhs);
+                Tensor power = operations.insert<Functional::Power>(lhs, rhs);
+                Tensor negated = operations.insert<Functional::Negate>(lhs);
+                Tensor exponential = operations.insert<Functional::Exp>(lhs);
+                Tensor logarithm = operations.insert<Functional::Log>(lhs);
+                Tensor square_root = operations.insert<Functional::Sqrt>(lhs);
+                Tensor sine = operations.insert<Functional::Sin>(lhs);
+                Tensor cosine = operations.insert<Functional::Cos>(lhs);
+                Tensor tangent = operations.insert<Functional::Tan>(lhs);
+                Tensor hyperbolic = operations.insert<Functional::Tanh>(lhs);
+                Tensor magnitude = operations.insert<Functional::Abs>(lhs);
+                Tensor real = operations.insert<Functional::Real>(lhs);
+                Tensor imaginary = operations.insert<Functional::Imag>(lhs);
+                Tensor constructed = operations.insert<Functional::Complex>(real, imaginary);
+                Tensor reduced = operations.insert<Functional::ReduceSum>(
+                    lhs, std::vector<int64_t>{0});
+                return {sum, difference, product, quotient, power, negated, exponential,
+                        logarithm, square_root, sine, cosine, tangent, hyperbolic, magnitude,
+                        real, imaginary, constructed, reduced};
+            }
+
+            std::vector<Tensor> forward(Tensor lhs, Tensor rhs) {
+                const std::array<Tensor, 2> inputs{std::move(lhs), std::move(rhs)};
+                return forward(inputs);
+            }
+    };
+
+    class ComplexFft final : public Module {
+        public:
+            ComplexFft() { name = "complex_fft"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 3)
+                    throw std::invalid_argument("complex FFT expects three real/complex inputs");
+                Tensor real = inputs[0];
+                Tensor complex = inputs[1];
+                Tensor hermitian = inputs[2];
+                Tensor rfft = operations.insert<Functional::Fft>(
+                    real, Functional::FftType::Rfft, std::vector<int64_t>{4});
+                Tensor ifft = operations.insert<Functional::Fft>(
+                    complex, Functional::FftType::Ifft, std::vector<int64_t>{4});
+                Tensor fft = operations.insert<Functional::Fft>(
+                    complex, Functional::FftType::Fft, std::vector<int64_t>{4});
+                Tensor irfft = operations.insert<Functional::Fft>(
+                    hermitian, Functional::FftType::Irfft, std::vector<int64_t>{4});
+                return {rfft, ifft, fft, irfft};
+            }
+
+            std::vector<Tensor> forward(Tensor real, Tensor complex, Tensor hermitian) {
+                const std::array<Tensor, 3> inputs{std::move(real), std::move(complex),
+                                                   std::move(hermitian)};
+                return forward(inputs);
+            }
+    };
+
+    class ComplexControl final : public Module {
+        public:
+            ComplexControl() { name = "complex_control"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 4)
+                    throw std::invalid_argument("complex control expects four inputs");
+                Tensor x = inputs[0];
+                Tensor initial = inputs[1];
+                Tensor predicate = inputs[2];
+                Tensor index = inputs[3];
+                Tensor window = operations.insert<Functional::ReduceWindow>(
+                    x, initial, std::vector<int64_t>{2}, Functional::Reduction::Add);
+                Tensor conditional = operations.insert<Functional::If>(
+                    predicate,
+                    [x](Operations &branch) {
+                        return branch.insert<Functional::Add>(x, x);
+                    },
+                    [x](Operations &branch) {
+                        return branch.insert<Functional::Multiply>(x, x);
+                    });
+                std::vector<std::function<Tensor(Operations &)>> branches{
+                    [x](Operations &branch) {
+                        return branch.insert<Functional::Add>(x, x);
+                    },
+                    [x](Operations &branch) {
+                        return branch.insert<Functional::Multiply>(x, x);
+                    }};
+                Tensor indexed = operations.insert<Functional::Case>(index, std::move(branches));
+                Tensor dynamic_while = operations.insert<Functional::While>(
+                    initial,
+                    [](Operations &condition, Tensor state) {
+                        Tensor real = condition.insert<Functional::Real>(state);
+                        Tensor threshold = literal(condition, 0.5, DType::Float64);
+                        return condition.insert<Functional::Greater>(real, threshold);
+                    },
+                    [](Operations &body, Tensor state) {
+                        Tensor real = literal(body, 2.0, DType::Float64);
+                        Tensor imaginary = literal(body, 0.0, DType::Float64);
+                        Tensor decrement = body.insert<Functional::Complex>(real, imaginary);
+                        return body.insert<Functional::Subtract>(state, decrement);
+                    });
+                return {window, conditional, indexed, dynamic_while};
+            }
+
+            std::vector<Tensor> forward(Tensor x, Tensor initial, Tensor predicate, Tensor index) {
+                const std::array<Tensor, 4> inputs{std::move(x), std::move(initial),
+                                                   std::move(predicate), std::move(index)};
+                return forward(inputs);
+            }
+    };
+
+    class ComplexLinearAlgebra final : public Module {
+        public:
+            ComplexLinearAlgebra() { name = "complex_linear_algebra"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 8)
+                    throw std::invalid_argument("complex linear algebra expects eight inputs");
+                Tensor lhs = inputs[0];
+                Tensor rhs = inputs[1];
+                Tensor matrix = inputs[2];
+                Tensor solve_rhs = inputs[3];
+                Tensor convolution_input = inputs[4];
+                Tensor kernel = inputs[5];
+                Tensor bias = inputs[6];
+                Tensor right_solve_rhs = inputs[7];
+                Tensor product = operations.insert<Functional::DotGeneral>(
+                    lhs, rhs, std::vector<int64_t>{}, std::vector<int64_t>{},
+                    std::vector<int64_t>{1}, std::vector<int64_t>{0},
+                    std::vector<int64_t>{2, 2});
+                Tensor factor = operations.insert<Functional::Cholesky>(matrix, true);
+                Tensor solution = operations.insert<Functional::TriangularSolve>(
+                    matrix, solve_rhs, true, true);
+                Tensor upper_factor = operations.insert<Functional::Cholesky>(matrix, false);
+                Tensor upper_solution = operations.insert<Functional::TriangularSolve>(
+                    matrix, solve_rhs, true, false);
+                Tensor right_solution = operations.insert<Functional::TriangularSolve>(
+                    matrix, right_solve_rhs, false, true);
+                Tensor convolution = operations.insert<Functional::Conv2D>(
+                    convolution_input, kernel, bias, std::vector<int64_t>{1, 1},
+                    std::vector<int64_t>{0, 0, 0, 0}, std::vector<int64_t>{1, 1}, 1);
+                return {product, factor, solution, upper_factor, upper_solution, right_solution,
+                        convolution};
+            }
+
+            std::vector<Tensor> forward(Tensor lhs, Tensor rhs, Tensor matrix,
+                                        Tensor solve_rhs, Tensor convolution_input, Tensor kernel,
+                                        Tensor bias, Tensor right_solve_rhs) {
+                const std::array<Tensor, 8> inputs{std::move(lhs), std::move(rhs),
+                                                   std::move(matrix), std::move(solve_rhs),
+                                                   std::move(convolution_input), std::move(kernel),
+                                                   std::move(bias), std::move(right_solve_rhs)};
+                return forward(inputs);
+            }
+    };
+
+    class ComplexStructural final : public Module {
+        public:
+            ComplexStructural() { name = "complex_structural"; }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 7)
+                    throw std::invalid_argument("complex structural expects seven inputs");
+                Tensor x = inputs[0];
+                Tensor indices = inputs[1];
+                Tensor start = inputs[2];
+                Tensor updates = inputs[3];
+                Tensor condition = inputs[4];
+                Tensor scalar = inputs[5];
+                Tensor dimensions = inputs[6];
+                Tensor reshaped = operations.insert<Functional::Reshape>(x,
+                                                                         std::vector<int64_t>{2, 2});
+                Tensor transposed = operations.insert<Functional::Transpose>(
+                    reshaped, std::vector<int64_t>{1, 0});
+                Tensor sliced = operations.insert<Functional::Slice>(
+                    x, std::vector<int64_t>{0}, std::vector<int64_t>{4}, std::vector<int64_t>{2});
+                Tensor dynamic_slice = operations.insert<Functional::DynamicSlice>(
+                    x, std::vector<Tensor>{start}, std::vector<int64_t>{2});
+                Tensor dynamic_update = operations.insert<Functional::DynamicUpdateSlice>(
+                    x, updates, std::vector<Tensor>{start});
+                Tensor joined = operations.insert<Functional::Concatenate>(x, x, 0);
+                Tensor gathered = operations.insert<Functional::Gather>(x, indices, 0);
+                Tensor scattered = operations.insert<Functional::Scatter>(
+                    x, indices, updates, std::vector<int64_t>{}, std::vector<int64_t>{0},
+                    std::vector<int64_t>{}, std::vector<int64_t>{}, std::vector<int64_t>{0},
+                    1, true, true, Functional::ScatterUpdate::Add);
+                Tensor padded = operations.insert<Functional::Pad>(
+                    x, scalar, std::vector<int64_t>{1}, std::vector<int64_t>{1},
+                    std::vector<int64_t>{0});
+                Tensor reversed = operations.insert<Functional::Reverse>(x,
+                                                                          std::vector<int64_t>{0});
+                Tensor iota = operations.insert<Functional::Iota>(std::vector<int64_t>{4}, 0,
+                                                                    DType::Complex64);
+                Tensor selected = operations.insert<Functional::Select>(condition, x, reversed);
+                Tensor equal = operations.insert<Functional::Equal>(x, x);
+                Tensor not_equal = operations.insert<Functional::NotEqual>(x, reversed);
+                Tensor converted = operations.insert<Functional::Convert>(x, DType::Complex128);
+                Tensor reduced = operations.insert<Functional::ReduceSum>(x,
+                                                                            std::vector<int64_t>{0});
+                Tensor generic_reduced = operations.insert<Functional::Reduce>(
+                    x, scalar, std::vector<int64_t>{0}, std::vector<int64_t>{},
+                    Functional::Reduction::Add);
+                Tensor broadcast = operations.insert<Functional::Broadcast>(
+                    reduced, std::vector<int64_t>{4}, std::vector<int64_t>{});
+                Tensor loop = operations.insert<Functional::Loop>(
+                    x, 2, [](Operations &, Tensor, Tensor value) { return value; });
+                Tensor random = operations.insert<Functional::Rng>(
+                    scalar, scalar, dimensions, std::vector<int64_t>{2},
+                    Functional::Distribution::Uniform);
+                return {transposed, sliced, dynamic_slice, dynamic_update, joined, gathered,
+                        scattered, padded, iota, selected, equal, not_equal, converted, reduced,
+                        generic_reduced, broadcast, loop, random};
+            }
+
+            std::vector<Tensor> forward(Tensor x, Tensor indices, Tensor start, Tensor updates,
+                                        Tensor condition, Tensor scalar, Tensor dimensions) {
+                const std::array<Tensor, 7> inputs{
+                    std::move(x), std::move(indices), std::move(start), std::move(updates),
+                    std::move(condition), std::move(scalar), std::move(dimensions)};
+                return forward(inputs);
             }
     };
 
@@ -1057,16 +1305,72 @@ int main(int argc, char **argv) {
     Tensor complex128_rhs({4}, DType::Complex128);
     compiler.compile_as_impl("complex_c128", "complex_c128", true, complex128,
                              complex128_lhs, complex128_rhs);
+    ComplexCore complex_core;
+    compiler.compile_as_impl("complex_core_c128", "complex_core_c128", true, complex_core,
+                             complex128_lhs, complex128_rhs);
+    ComplexFft complex_fft;
+    Tensor fft_real({4}, DType::Float32);
+    Tensor fft_complex({4}, DType::Complex64);
+    Tensor fft_hermitian({3}, DType::Complex64);
+    compiler.compile_as_impl("complex_fft_c64", "complex_fft_c64", true, complex_fft,
+                             fft_real, fft_complex, fft_hermitian);
+    ComplexControl complex_control;
+    Tensor complex_initial(std::vector<int64_t>{}, DType::Complex128);
+    Tensor condition(std::vector<int64_t>{}, DType::Boolean);
+    Tensor branch_index(std::vector<int64_t>{}, DType::Int32);
+    compiler.compile_as_impl("complex_control_c128", "complex_control_c128", true,
+                             complex_control, complex128_lhs, complex_initial, condition,
+                             branch_index);
+    ComplexStructural complex_structural;
+    Tensor c64_indices({2, 1}, DType::Int32);
+    Tensor c64_start(std::vector<int64_t>{}, DType::Int32);
+    Tensor c64_updates({2}, DType::Complex64);
+    Tensor c64_condition({4}, DType::Boolean);
+    Tensor c64_scalar(std::vector<int64_t>{}, DType::Complex64);
+    Tensor c64_random_dimensions({1}, DType::Int32);
+    compiler.compile_as_impl("complex_structural_c64", "complex_structural_c64", true,
+                             complex_structural, complex64_lhs, c64_indices, c64_start,
+                             c64_updates, c64_condition, c64_scalar, c64_random_dimensions);
+    ComplexLinearAlgebra complex_linear_algebra;
+    Tensor c64_left_matrix({2, 2}, DType::Complex64);
+    Tensor c64_right_matrix({2, 2}, DType::Complex64);
+    Tensor c64_matrix({2, 2}, DType::Complex64);
+    Tensor c64_rhs({2, 1}, DType::Complex64);
+    Tensor c64_image({1, 1, 2, 2}, DType::Complex64);
+    Tensor c64_kernel({1, 1, 1, 1}, DType::Complex64);
+    Tensor c64_bias({0}, DType::Complex64);
+    Tensor c64_right_rhs({1, 2}, DType::Complex64);
+    compiler.compile_as_impl("complex_linear_algebra_c64", "complex_linear_algebra_c64", true,
+                             complex_linear_algebra, c64_left_matrix, c64_right_matrix,
+                             c64_matrix, c64_rhs, c64_image, c64_kernel, c64_bias,
+                             c64_right_rhs);
+    Tensor c128_left_matrix({2, 2}, DType::Complex128);
+    Tensor c128_right_matrix({2, 2}, DType::Complex128);
+    Tensor c128_matrix({2, 2}, DType::Complex128);
+    Tensor c128_rhs({2, 1}, DType::Complex128);
+    Tensor c128_image({1, 1, 2, 2}, DType::Complex128);
+    Tensor c128_kernel({1, 1, 1, 1}, DType::Complex128);
+    Tensor c128_bias({0}, DType::Complex128);
+    Tensor c128_right_rhs({1, 2}, DType::Complex128);
+    compiler.compile_as_impl("complex_linear_algebra_c128", "complex_linear_algebra_c128", true,
+                             complex_linear_algebra, c128_left_matrix, c128_right_matrix,
+                             c128_matrix, c128_rhs, c128_image, c128_kernel, c128_bias,
+                             c128_right_rhs);
+    Float64Add float64_add;
+    Tensor float64_lhs({2}, DType::Float64);
+    Tensor float64_rhs({2}, DType::Float64);
+    compiler.compile_as_impl("float64_add", "float64_add", true, float64_add, float64_lhs,
+                             float64_rhs);
 
     compiler.write_vmfb(argv[1], argv[2]);
 
     const Compiler::Compilation::Report &report = compiler.report();
-    if (report.graph.modules.value != 25 ||
+    if (report.graph.modules.value != 32 ||
         report.graph.modules.quality != Compiler::Metric::Quality::Exact ||
         !report.graph.operations_before_iree.value ||
         !report.memory.estimated_peak_live_bytes.value ||
         report.memory.estimated_peak_live_bytes.quality != Compiler::Metric::Quality::Estimated ||
-        report.functions.size() != 25 ||
+        report.functions.size() != 32 ||
         !report.functions.front().estimated_peak_live_bytes.value ||
         report.functions.front().backend_affinity.empty() ||
         report.partitioning.partitions.value != 1 ||
