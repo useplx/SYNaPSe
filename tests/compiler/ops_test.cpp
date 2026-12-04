@@ -272,6 +272,23 @@ namespace {
             }
     };
 
+    class ComplexMultiply final : public Module {
+        public:
+            explicit ComplexMultiply(std::string module_name) {
+                name = std::move(module_name);
+            }
+
+            std::vector<Tensor> forward(std::span<const Tensor> inputs) override {
+                if (inputs.size() != 2)
+                    throw std::invalid_argument("complex multiply expects two inputs");
+                return {forward(inputs[0], inputs[1])};
+            }
+
+            Tensor forward(Tensor lhs, Tensor rhs) {
+                return operations.insert<Functional::Multiply>(std::move(lhs), std::move(rhs));
+            }
+    };
+
     class Shift final : public Module {
         public:
             Shift() { name = "bitshift"; }
@@ -903,6 +920,16 @@ int main(int argc, char **argv) {
         Mln::Sdk::Tensor decode_zero({1, 64}, Mln::DType::Float16);
         isolated.compile(*isolated_orchestration.modules.at<Q8Decode>("q8_decode"), decode_codes,
                          decode_scale, decode_zero);
+        ComplexMultiply complex64("vulkan_complex_c64");
+        Tensor complex64_lhs({4}, DType::Complex64);
+        Tensor complex64_rhs({4}, DType::Complex64);
+        isolated.compile_as_impl("vulkan_complex_c64", "vulkan_complex_c64", true, complex64,
+                                 complex64_lhs, complex64_rhs);
+        ComplexMultiply complex128("vulkan_complex_c128");
+        Tensor complex128_lhs({4}, DType::Complex128);
+        Tensor complex128_rhs({4}, DType::Complex128);
+        isolated.compile_as_impl("vulkan_complex_c128", "vulkan_complex_c128", true, complex128,
+                                 complex128_lhs, complex128_rhs);
         isolated.finalize();
         if (argc == 7)
             isolated.write_vmfb(argv[4], argv[2]);
@@ -1019,15 +1046,27 @@ int main(int argc, char **argv) {
                      delta_key, delta_value, delta_decay, delta_beta, delta_state);
     compiler.compile(*orchestration.modules.at<Hooked>("hooked"), trig_input);
 
+    ComplexMultiply complex64("complex_c64");
+    Tensor complex64_lhs({4}, DType::Complex64);
+    Tensor complex64_rhs({4}, DType::Complex64);
+    compiler.compile_as_impl("complex_c64", "complex_c64", true, complex64,
+                             complex64_lhs, complex64_rhs);
+
+    ComplexMultiply complex128("complex_c128");
+    Tensor complex128_lhs({4}, DType::Complex128);
+    Tensor complex128_rhs({4}, DType::Complex128);
+    compiler.compile_as_impl("complex_c128", "complex_c128", true, complex128,
+                             complex128_lhs, complex128_rhs);
+
     compiler.write_vmfb(argv[1], argv[2]);
 
     const Compiler::Compilation::Report &report = compiler.report();
-    if (report.graph.modules.value != 23 ||
+    if (report.graph.modules.value != 25 ||
         report.graph.modules.quality != Compiler::Metric::Quality::Exact ||
         !report.graph.operations_before_iree.value ||
         !report.memory.estimated_peak_live_bytes.value ||
         report.memory.estimated_peak_live_bytes.quality != Compiler::Metric::Quality::Estimated ||
-        report.functions.size() != 23 ||
+        report.functions.size() != 25 ||
         !report.functions.front().estimated_peak_live_bytes.value ||
         report.functions.front().backend_affinity.empty() ||
         report.partitioning.partitions.value != 1 ||

@@ -286,7 +286,16 @@ namespace Syn::Compiler {
                             dtype = "f16";
                         else if (element.isBF16())
                             dtype = "bf16";
-                        else if (const auto integer = mlir::dyn_cast<mlir::IntegerType>(element)) {
+                        else if (const auto complex = mlir::dyn_cast<mlir::ComplexType>(element)) {
+                            const unsigned component_bits =
+                                complex.getElementType().getIntOrFloatBitWidth();
+                            if (component_bits == 32)
+                                dtype = "c64";
+                            else if (component_bits == 64)
+                                dtype = "c128";
+                            else
+                                raise(Errors::Compiler::Abi::DType::Unsupported);
+                        } else if (const auto integer = mlir::dyn_cast<mlir::IntegerType>(element)) {
                             const char prefix = integer.isUnsigned() ? 'u' : 'i';
                             dtype = std::format("{}{}", prefix, integer.getWidth());
                         } else
@@ -324,7 +333,7 @@ namespace Syn::Compiler {
                         }
                     }
 
-                    const unsigned bits = shaped.getElementType().getIntOrFloatBitWidth();
+                    const unsigned bits = dtype_bit_width(shaped.getElementType());
 
                     if (bits == 0 || bits % 8 != 0) {
                         raise(Errors::Compiler::Abi::Argument::DType::Unsupported);
@@ -358,7 +367,7 @@ namespace Syn::Compiler {
                     }
 
                     const mlir::Type element_type = shaped.getElementType();
-                    const unsigned bits = element_type.getIntOrFloatBitWidth();
+                    const unsigned bits = dtype_bit_width(element_type);
 
                     if (bits == 0 || bits % 8 != 0) {
                         raise(Errors::Compiler::Abi::Result::DType::Unsupported);
@@ -390,7 +399,7 @@ namespace Syn::Compiler {
                                                           arg_shaped.getShape().end());
 
                     shape_with_width.push_back(static_cast<int64_t>(
-                        arg_shaped.getElementType().getIntOrFloatBitWidth() / 8));
+                        dtype_bit_width(arg_shaped.getElementType()) / 8));
 
                     mlir::Value reshaped;
                     auto expanded_type = mlir::RankedTensorType::get(shape_with_width, byte_type);
@@ -448,7 +457,7 @@ namespace Syn::Compiler {
                                                           shaped.getShape().end());
 
                     shape_with_width.push_back(
-                        static_cast<int64_t>(shaped.getElementType().getIntOrFloatBitWidth() / 8));
+                        static_cast<int64_t>(dtype_bit_width(shaped.getElementType()) / 8));
 
                     auto bytes_shaped =
                         mlir::stablehlo::BitcastConvertOp::create(

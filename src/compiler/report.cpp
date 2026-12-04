@@ -26,10 +26,15 @@ namespace Syn::Compiler {
                 return std::nullopt;
 
             const mlir::Type element = shaped.getElementType();
-            if (!element.isIntOrFloat())
-                return std::nullopt;
             const uint64_t elements = static_cast<uint64_t>(shaped.getNumElements());
-            const uint64_t bits = element.getIntOrFloatBitWidth();
+            uint64_t bits = 0;
+            if (const auto complex = mlir::dyn_cast<mlir::ComplexType>(element)) {
+                bits = complex.getElementType().getIntOrFloatBitWidth() * 2;
+            } else if (element.isIntOrFloat()) {
+                bits = element.getIntOrFloatBitWidth();
+            } else {
+                return std::nullopt;
+            }
             if (bits != 0 && elements > std::numeric_limits<uint64_t>::max() / bits)
                 return std::nullopt;
             return (elements * bits + 7) / 8;

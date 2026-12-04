@@ -137,6 +137,10 @@ namespace Syn::Compiler {
             return mlir::Float16Type::get(&ctx);
         case Mln::DType::BFloat16:
             return mlir::BFloat16Type::get(&ctx);
+        case Mln::DType::Complex64:
+            return mlir::ComplexType::get(mlir::Float32Type::get(&ctx));
+        case Mln::DType::Complex128:
+            return mlir::ComplexType::get(mlir::Float64Type::get(&ctx));
         case Mln::DType::Int32:
             return mlir::IntegerType::get(&ctx, 32);
         case Mln::DType::Int16:
@@ -158,6 +162,12 @@ namespace Syn::Compiler {
         return mlir::Float32Type::get(&ctx);
     }
 
+    unsigned dtype_bit_width(mlir::Type type) {
+        if (const auto complex = mlir::dyn_cast<mlir::ComplexType>(type))
+            return complex.getElementType().getIntOrFloatBitWidth() * 2;
+        return type.getIntOrFloatBitWidth();
+    }
+
     mlir::Type tensor_type(const Mln::Sdk::Tensor &t, Mln::DType dtype, mlir::MLIRContext &ctx) {
         if (t.dtype)
             dtype = *t.dtype;
@@ -173,6 +183,10 @@ namespace Syn::Compiler {
             return 2;
         case Mln::DType::BFloat16:
             return 2;
+        case Mln::DType::Complex64:
+            return 8;
+        case Mln::DType::Complex128:
+            return 16;
         case Mln::DType::Int32:
             return 4;
         case Mln::DType::Int16:

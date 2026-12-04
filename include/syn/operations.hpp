@@ -473,6 +473,7 @@ namespace Syn::Compiler {
             }
     };
     mlir::Type dtype_to_mlir_type(Mln::DType dtype, mlir::MLIRContext &ctx);
+    unsigned dtype_bit_width(mlir::Type type);
     mlir::Type tensor_type(const Mln::Sdk::Tensor &t, Mln::DType dtype, mlir::MLIRContext &ctx);
     int64_t dtype_byte_width(Mln::DType dtype);
 }

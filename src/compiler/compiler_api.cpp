@@ -74,6 +74,8 @@ namespace {
                                       {"f32", Mln::DType::Float32},
                                       {"f16", Mln::DType::Float16},
                                       {"bf16", Mln::DType::BFloat16},
+                                      {"c64", Mln::DType::Complex64},
+                                      {"c128", Mln::DType::Complex128},
                                       {"i32", Mln::DType::Int32},
                                       {"i16", Mln::DType::Int16},
                                       {"i8", Mln::DType::Int8},
